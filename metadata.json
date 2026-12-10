@@ -1,0 +1,8 @@
+{
+  "name": "Seismoscope Global",
+  "description": "Real-time global earthquake monitoring command center with a 3D holographic wireframe Earth globe, live USGS seismic feeds, regional station telemetry arcs, and Canvas 2D waveform and spectrogram analysis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

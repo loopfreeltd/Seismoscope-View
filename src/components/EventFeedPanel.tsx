@@ -1,0 +1,222 @@
+import { Search, X } from 'lucide-react';
+import type { EarthquakeEvent } from '../types/seismic';
+import { formatRelativeTime, SEVERITY_PALETTE } from '../utils/seismicPhysics';
+
+export type MinMagFilter = 0 | 2.5 | 4.5 | 6.0;
+
+interface EventFeedPanelProps {
+  events: EarthquakeEvent[];
+  selectedEventId: string | null;
+  onSelectEvent: (event: EarthquakeEvent) => void;
+  minMag: MinMagFilter;
+  onChangeMinMag: (val: MinMagFilter) => void;
+  searchQuery: string;
+  onChangeSearch: (q: string) => void;
+  loading: boolean;
+  nowMs: number;
+}
+
+const MAG_FILTERS: Array<{ value: MinMagFilter; label: string }> = [
+  { value: 0, label: 'All' },
+  { value: 2.5, label: '2.5+' },
+  { value: 4.5, label: '4.5+' },
+  { value: 6.0, label: '6.0+' },
+];
+
+export function EventFeedPanel({
+  events,
+  selectedEventId,
+  onSelectEvent,
+  minMag,
+  onChangeMinMag,
+  searchQuery,
+  onChangeSearch,
+  loading,
+  nowMs,
+}: EventFeedPanelProps) {
+  return (
+    <aside
+      aria-label="Live seismic event feed"
+      className="w-[324px] shrink-0 h-full cmd-panel-dark rounded-xl flex flex-col overflow-hidden"
+    >
+      {/* Header + Filter Controls */}
+      <div className="px-4 pt-3.5 pb-3 border-b border-slate-400/12 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[13px] font-semibold tracking-tight text-slate-100">
+            Live Event Feed
+          </h2>
+          <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+            {events.length} events
+          </span>
+        </div>
+
+        {/* Interactive magnitude filter bar */}
+        <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[#050810] border border-slate-400/12">
+          {MAG_FILTERS.map((f) => {
+            const active = minMag === f.value;
+            return (
+              <button
+                key={f.value}
+                type="button"
+                onClick={() => onChangeMinMag(f.value)}
+                className={`flex-1 py-1 text-[11px] font-mono rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/70 ${
+                  active
+                    ? 'bg-slate-800/95 text-slate-100 font-semibold'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Compact region search */}
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onChangeSearch(e.target.value)}
+            placeholder="Filter region..."
+            aria-label="Filter earthquakes by region"
+            className="w-full h-8 pl-8 pr-7 rounded-lg bg-[#050810] border border-slate-400/14 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/50 transition-colors"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => onChangeSearch('')}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* High-contrast scrollable event rows (Edit 2) */}
+      <div className="flex-1 overflow-y-auto cmd-scroll divide-y divide-slate-400/10">
+        {loading && events.length === 0 ? (
+          <div className="p-4 space-y-2.5">
+            {Array.from({ length: 8 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-12 rounded-lg bg-slate-800/35 animate-pulse"
+              />
+            ))}
+          </div>
+        ) : events.length === 0 ? (
+          <div className="p-6 text-center text-xs text-slate-400">
+            No seismic events match this filter window.
+          </div>
+        ) : (
+          events.map((ev) => {
+            const palette = SEVERITY_PALETTE[ev.severity];
+            const isSelected = ev.id === selectedEventId;
+
+            return (
+              <button
+                key={ev.id}
+                type="button"
+                onClick={() => onSelectEvent(ev)}
+                className={`w-full px-3.5 py-2.5 text-left flex items-center gap-3 transition-colors cursor-pointer focus-visible:outline-none focus-visible:bg-slate-800/70 ${
+                  isSelected
+                    ? 'bg-slate-800/75'
+                    : 'hover:bg-slate-800/40'
+                }`}
+              >
+                {/* Strict 4-step rounded magnitude badge */}
+                <div
+                  className="w-11 h-8 rounded-md border font-mono text-xs font-bold tabular-nums flex items-center justify-center shrink-0"
+                  style={{
+                    backgroundColor: palette.badgeBg,
+                    color: palette.badgeText,
+                    borderColor: palette.badgeBorder,
+                  }}
+                >
+                  {ev.magnitude.toFixed(1)}
+                </div>
+
+                {/* Region + depth / relative time metadata */}
+                <div className="flex-1 min-w-0">
+                  <div className="text-[12.5px] font-medium text-slate-100 truncate leading-tight">
+                    {ev.regionShort}
+                  </div>
+                  <div className="mt-1 flex items-center gap-1.5 font-mono text-[10.5px] text-slate-400 tabular-nums">
+                    <span>{ev.depthKm.toFixed(0)} km</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{formatRelativeTime(ev.time, nowMs)}</span>
+                  </div>
+                </div>
+
+                {/* Tiny seismic envelope sparkline */}
+                <MiniSparkline points={ev.sparkline} stroke={palette.hex} />
+
+                {/* Clean static severity status dot (non-pulsing, paired with numeric magnitude) */}
+                <span
+                  aria-label={`${palette.label} severity`}
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: palette.hex,
+                    boxShadow: isSelected ? `0 0 8px ${palette.hex}` : 'none',
+                  }}
+                />
+              </button>
+            );
+          })
+        )}
+      </div>
+
+      {/* Strict 4-step legend footer */}
+      <div className="px-4 py-2.5 border-t border-slate-400/12 flex items-center justify-between text-[10px] font-mono text-slate-400">
+        {(['minor', 'moderate', 'strong', 'major'] as const).map((tier) => {
+          const p = SEVERITY_PALETTE[tier];
+          const range =
+            tier === 'minor'
+              ? '<3.5'
+              : tier === 'moderate'
+                ? '3.5+'
+                : tier === 'strong'
+                  ? '5.0+'
+                  : '6.0+';
+          return (
+            <div key={tier} className="flex items-center gap-1.5">
+              <span
+                className="w-1.5 h-1.5 rounded-full"
+                style={{ backgroundColor: p.hex }}
+              />
+              <span>{range}</span>
+            </div>
+          );
+        })}
+      </div>
+    </aside>
+  );
+}
+
+function MiniSparkline({ points, stroke }: { points: number[]; stroke: string }) {
+  const width = 46;
+  const height = 20;
+  const mid = height / 2;
+
+  const d = points
+    .map((val, i) => {
+      const x = (i / (points.length - 1)) * width;
+      const y = mid - val * (height * 0.44);
+      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      className="shrink-0 opacity-90"
+      aria-hidden="true"
+    >
+      <path d={d} fill="none" stroke={stroke} strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

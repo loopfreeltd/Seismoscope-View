@@ -1,0 +1,283 @@
+import { useState } from 'react';
+import { Activity, AlertTriangle, Globe, List, Moon, Radio, Sun } from 'lucide-react';
+import type { EarthquakeEvent, StationLink } from '../types/seismic';
+import { EarthGlobe, type EarthRenderMode } from './EarthGlobe';
+import { WaveformAnalysisPanel } from './WaveformAnalysisPanel';
+import { formatCoords, formatRelativeTime, SEVERITY_PALETTE } from '../utils/seismicPhysics';
+
+type MobileTab = 'globe' | 'events' | 'waveform' | 'stations';
+
+interface MobileCompanionProps {
+  events: EarthquakeEvent[];
+  selectedEvent: EarthquakeEvent | null;
+  stationLinks: StationLink[];
+  activeStationIndex: number;
+  onSelectStationIndex: (idx: number) => void;
+  onSelectEvent: (ev: EarthquakeEvent) => void;
+  earthMode: EarthRenderMode;
+  onChangeEarthMode: (mode: EarthRenderMode) => void;
+  focusNonce: number;
+  resetNonce: number;
+  nowMs: number;
+}
+
+/**
+ * Section 4: Mobile Companion (9:19.5 dark-mode alert service).
+ * Top 45% compact 3D globe, muted amber alert banner, glassmorphic card stack,
+ * and thumb-reachable bottom 4-icon tab bar with subtle green accent glow.
+ */
+export function MobileCompanion({
+  events,
+  selectedEvent,
+  stationLinks,
+  activeStationIndex,
+  onSelectStationIndex,
+  onSelectEvent,
+  earthMode,
+  onChangeEarthMode,
+  focusNonce,
+  resetNonce,
+  nowMs,
+}: MobileCompanionProps) {
+  const [activeTab, setActiveTab] = useState<MobileTab>('globe');
+
+  const majorAlert = events.find((e) => e.magnitude >= 5.0 || e.tsunami) ?? null;
+
+  const handleCardSelect = (ev: EarthquakeEvent) => {
+    onSelectEvent(ev);
+    if (activeTab === 'events') {
+      setActiveTab('globe');
+    }
+  };
+
+  return (
+    <div className="md:hidden relative w-full h-full flex flex-col bg-[#03050a] text-slate-100 overflow-hidden">
+      {/* Main content region above thumb bar */}
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {activeTab === 'globe' && (
+          <>
+            {/* Upper 45%: Compact 3D Globe */}
+            <div className="relative h-[45%] shrink-0 w-full border-b border-slate-400/12">
+              <EarthGlobe
+                events={events}
+                selectedEvent={selectedEvent}
+                stationLinks={stationLinks}
+                onSelectEvent={onSelectEvent}
+                autoRotate={true}
+                cameraMode="global"
+                earthMode={earthMode}
+                focusNonce={focusNonce}
+                resetNonce={resetNonce}
+                isCompact={true}
+              />
+
+              {/* Subtle top floating telemetry strip + Night / Day-Night toggle */}
+              <div className="pointer-events-none absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold tracking-tight text-slate-100">
+                  Seismoscope
+                </span>
+                <div className="pointer-events-auto flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onChangeEarthMode(earthMode === 'night' ? 'day-night' : 'night')}
+                    aria-label="Toggle Earth night or day-night view"
+                    className="h-7 px-2.5 rounded-md bg-[#070b14]/88 border border-slate-400/20 text-[11px] font-medium text-slate-200 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {earthMode === 'night' ? <Moon className="w-3 h-3 text-cyan-300" /> : <Sun className="w-3 h-3 text-sky-300" />}
+                    <span>{earthMode === 'night' ? 'Night' : 'Day-Night'}</span>
+                  </button>
+                  {selectedEvent && (
+                    <span className="font-mono text-xs tabular-nums text-slate-300 bg-[#070b14]/85 border border-slate-400/15 px-2 py-1 rounded-md">
+                      M{selectedEvent.magnitude.toFixed(1)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Lower 55%: Alert banner + Glassmorphic recent events stack */}
+            <div className="flex-1 min-h-0 overflow-y-auto cmd-scroll px-3.5 py-3 space-y-2.5">
+              {majorAlert && (
+                <button
+                  type="button"
+                  onClick={() => onSelectEvent(majorAlert)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-amber-500/12 border border-amber-400/30 text-left flex items-center gap-3 active:scale-[0.99] transition-transform cursor-pointer"
+                >
+                  <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-amber-200 truncate">
+                      M{majorAlert.magnitude.toFixed(1)} {majorAlert.tsunami ? 'Tsunami Advisory' : 'Significant Event'} · {majorAlert.regionShort}
+                    </div>
+                    <div className="font-mono text-[11px] text-amber-200/75 tabular-nums">
+                      {majorAlert.depthKm.toFixed(1)} km · {formatRelativeTime(majorAlert.time, nowMs)}
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {events.slice(0, 30).map((ev) => (
+                <MobileEventCard
+                  key={ev.id}
+                  event={ev}
+                  isSelected={selectedEvent?.id === ev.id}
+                  nowMs={nowMs}
+                  onSelect={handleCardSelect}
+                />
+              ))}
+            </div>
+          </>
+        )}
+
+        {activeTab === 'events' && (
+          <div className="flex-1 min-h-0 overflow-y-auto cmd-scroll px-3.5 py-4 space-y-2.5">
+            <div className="flex items-baseline justify-between mb-1">
+              <h1 className="text-base font-semibold text-slate-100">Global Event Stream</h1>
+              <span className="font-mono text-xs text-slate-400 tabular-nums">{events.length} events</span>
+            </div>
+            {events.map((ev) => (
+              <MobileEventCard
+                key={ev.id}
+                event={ev}
+                isSelected={selectedEvent?.id === ev.id}
+                nowMs={nowMs}
+                onSelect={handleCardSelect}
+              />
+            ))}
+          </div>
+        )}
+
+        {activeTab === 'waveform' && selectedEvent && (
+          <div className="flex-1 min-h-0 overflow-y-auto cmd-scroll p-3">
+            <WaveformAnalysisPanel
+              event={selectedEvent}
+              stationLinks={stationLinks}
+              activeStationIndex={activeStationIndex}
+              onSelectStationIndex={onSelectStationIndex}
+              embedded={true}
+            />
+          </div>
+        )}
+
+        {activeTab === 'stations' && (
+          <div className="flex-1 min-h-0 overflow-y-auto cmd-scroll px-3.5 py-4 space-y-2.5">
+            <div className="flex items-baseline justify-between mb-1">
+              <h1 className="text-base font-semibold text-slate-100">Nearest FDSN Stations</h1>
+              <span className="font-mono text-xs text-slate-400 tabular-nums">
+                {selectedEvent ? `M${selectedEvent.magnitude.toFixed(1)}` : 'GSN'}
+              </span>
+            </div>
+            {stationLinks.map((link, idx) => (
+              <button
+                key={link.station.id}
+                type="button"
+                onClick={() => {
+                  onSelectStationIndex(idx);
+                  setActiveTab('waveform');
+                }}
+                className={`w-full p-3.5 rounded-xl cmd-tile text-left flex items-center justify-between gap-3 cursor-pointer ${
+                  idx === activeStationIndex ? 'border-cyan-400/45' : ''
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="font-mono text-sm font-semibold text-slate-100">
+                    {link.station.id} · {link.station.name}
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    {link.station.region} · {formatCoords(link.station.latitude, link.station.longitude)}
+                  </div>
+                </div>
+                <div className="text-right font-mono tabular-nums shrink-0">
+                  <div className="text-sm font-semibold text-cyan-300">
+                    {Math.round(link.distanceKm)} km
+                  </div>
+                  <div className="text-[11px] text-lime-300">
+                    P +{link.pArrivalSec.toFixed(1)}s
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Tab Bar: 4 minimal thumb-reachable icons, subtle green accent glow, <= 15% sticky height */}
+      <nav
+        aria-label="Mobile navigation"
+        className="h-[60px] shrink-0 bg-[#060910]/96 border-t border-slate-400/14 px-2 flex items-center justify-around"
+      >
+        {(
+          [
+            { id: 'globe', label: 'Globe', icon: Globe },
+            { id: 'events', label: 'Events', icon: List },
+            { id: 'waveform', label: 'Spectrum', icon: Activity },
+            { id: 'stations', label: 'Stations', icon: Radio },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              className={`min-w-[68px] h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                active
+                  ? 'text-lime-300 bg-lime-400/10 shadow-[0_0_18px_rgba(163,230,53,0.16)]'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span className="text-[10px] font-medium">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+function MobileEventCard({
+  event,
+  isSelected,
+  nowMs,
+  onSelect,
+}: {
+  event: EarthquakeEvent;
+  isSelected: boolean;
+  nowMs: number;
+  onSelect: (ev: EarthquakeEvent) => void;
+}) {
+  const palette = SEVERITY_PALETTE[event.severity];
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(event)}
+      className={`w-full min-h-[60px] px-3.5 py-2.5 rounded-xl cmd-tile text-left flex items-center gap-3 transition-colors cursor-pointer ${
+        isSelected ? 'border-cyan-400/45 bg-slate-800/65' : ''
+      }`}
+    >
+      <div
+        className="w-12 h-10 rounded-lg border font-mono text-sm font-bold tabular-nums flex items-center justify-center shrink-0"
+        style={{
+          backgroundColor: palette.badgeBg,
+          color: palette.badgeText,
+          borderColor: palette.badgeBorder,
+        }}
+      >
+        {event.magnitude.toFixed(1)}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium text-slate-100 truncate">
+          {event.regionShort}
+        </div>
+        <div className="mt-0.5 flex items-center gap-2 font-mono text-xs text-slate-400 tabular-nums">
+          <span>{event.depthKm.toFixed(1)} km</span>
+          <span aria-hidden="true">·</span>
+          <span>{formatRelativeTime(event.time, nowMs)}</span>
+          <span aria-hidden="true">·</span>
+          <span style={{ color: palette.badgeText }}>{palette.label}</span>
+        </div>
+      </div>
+    </button>
+  );
+}
