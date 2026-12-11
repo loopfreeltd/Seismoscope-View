@@ -38,9 +38,9 @@ import { PrayerShareModal } from './components/PrayerShareModal';
 
 const TIMEFRAMES: FeedTimeframe[] = ['all_hour', 'all_day', '2.5_week', 'significant_month'];
 const MAJOR_QUAKE_THRESHOLD = 6.0;
-// Prayer vigil threshold is intentionally lower than the patrol threshold so the
-// flow can be manually verified. Raise it (or use ?prayerThreshold=) to restore.
-const PRAYER_QUAKE_THRESHOLD = 2.5;
+// Prayer vigil threshold: only M6.0+ events in the last 24h qualify.
+// The ?prayerThreshold= URL override still allows raising or lowering it for QA.
+const PRAYER_QUAKE_THRESHOLD = 6.0;
 const MAJOR_PATROL_DWELL_MS = 30_000;
 
 export default function App() {
