@@ -16,9 +16,9 @@ Earthquake dashboards often treat seismic events purely as abstract rows of coor
 1. **Clarity from Orbit**
    An 8K real-satellite Earth—switchable between **Night Orbital (NASA Black Marble)** and **Real Day-Night Terminator (NASA Blue Marble)**—presents global seismic activity without visual clutter. Epicenters radiate crisp, single-ring hairline pulses color-coded by severity so overlapping events remain immediately readable.
 2. **Attention Where It Matters Most, Effortless Control Always**
-   Whenever one or more earthquakes reach **M ≥ 5.0**, the globe automatically rotates to focus on the highest-magnitude epicenter first and dwells for **30 seconds** per location before cycling to the next. The moment you manually drag, rotate, or zoom the Earth, automatic patrol steps aside immediately and stays in manual free-browse mode so the camera always respects your intent.
+   Whenever one or more earthquakes reach **M ≥ 6.0**, the globe automatically rotates to focus on the highest-magnitude epicenter first and dwells for **30 seconds** per location before cycling to the next. The moment you manually drag, rotate, or zoom the Earth, automatic patrol steps aside immediately and stays in manual free-browse mode so the camera always respects your intent.
 3. **Human Solidarity During Major Events**
-   When a major earthquake (**M > 6.0**) occurs anywhere in the world **today**, a compact, transparent horizontal vigil bar appears above the live seismograph. Visitors can click the white candle to light it in solidarity with affected communities (enforced at once per earthquake and once per calendar day per visitor, keeping the global count meaningful and authentic) and generate a tribute card to share awareness and support on **X**.
+   When a major earthquake (**M ≥ 6.0**) occurs anywhere in the world **today**, a compact, transparent horizontal vigil bar appears above the live seismograph. Visitors can click the white candle to light it in solidarity with affected communities (enforced at once per earthquake and once per calendar day per visitor, keeping the global count meaningful and authentic) and generate a tribute card to share awareness and support on **X**.
 
 ---
 
@@ -26,10 +26,10 @@ Earthquake dashboards often treat seismic events purely as abstract rows of coor
 
 - **8K Real Satellite 3D Earth**: Locally bundled NASA 8K Day & Night textures with topography normal mapping, ocean specular glint, Rayleigh atmospheric limb scattering, Retina HiDPI rendering, and one-click **Night / Day-Night** switching.
 - **Live USGS GeoJSON Feeds**: Real-time polling across `1H`, `24H`, `7D`, and `30D` seismic windows, paired with a vertical time-scrubber replay bar and magnitude/region search filters.
-- **M ≥ 5.0 Auto-Focus Patrol**: Automatically prioritizes the strongest `M ≥ 5.0` events (30s dwell each) and yields immediately to manual rotation.
+- **M ≥ 6.0 Auto-Focus Patrol**: Automatically prioritizes the strongest `M ≥ 6.0` events (30s dwell each) and yields immediately to manual rotation.
 - **Seismograph & Spectrum Analysis Lab**: Full-width live scrolling lime-green waveform strip plus an expandable 4:3 multi-trace P-wave / S-wave / surface-wave analyzer with crosshair readout and teal-to-magenta spectrogram.
-- **Same-Day M > 6.0 Prayer Vigil & X Tribute Share**:
-  - Automatically appears only when an `M > 6.0` earthquake occurs on the current day.
+- **Same-Day M ≥ 6.0 Prayer Vigil & X Tribute Share**:
+  - Automatically appears only when an `M ≥ 6.0` earthquake occurs on the current day.
   - Displays the global lit candle counter on the left, an interactive solid white candle on the right (persisting its burning state across reloads for the rest of the day), and a top-right **Share** button.
   - Dynamically renders a high-resolution 16:9 PNG tribute poster, ready-to-post English copy, app link, one-click image download/clipboard copy, and direct **Share on X** composer launch.
 

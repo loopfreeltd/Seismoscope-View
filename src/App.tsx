@@ -38,6 +38,7 @@ import { PrayerVigilBar } from './components/PrayerVigilBar';
 import { PrayerShareModal } from './components/PrayerShareModal';
 
 const TIMEFRAMES: FeedTimeframe[] = ['all_hour', 'all_day', '2.5_week', 'significant_month'];
+const MAJOR_QUAKE_THRESHOLD = 6.0;
 const MAJOR_PATROL_DWELL_MS = 30_000;
 
 export default function App() {
@@ -187,10 +188,10 @@ export default function App() {
     });
   }, [timeWindowEvents, minMag, searchQuery]);
 
-  // Requirement 1: All M >= 5.0 events sorted highest magnitude first (most recent tie-breaker)
+  // All M >= 6.0 events sorted highest magnitude first (most recent tie-breaker)
   const majorPatrolQueue = useMemo(() => {
     return timeWindowEvents
-      .filter((ev) => ev.magnitude >= 5.0)
+      .filter((ev) => ev.magnitude >= MAJOR_QUAKE_THRESHOLD)
       .sort((a, b) => b.magnitude - a.magnitude || b.time - a.time);
   }, [timeWindowEvents]);
 
@@ -201,7 +202,7 @@ export default function App() {
   );
   const lastPatrolFocusedIdRef = useRef<string | null>(null);
 
-  // Immediately focus highest-magnitude M >= 5.0 location when patrol is active & queue changes
+  // Immediately focus highest-magnitude M >= 6.0 location when patrol is active & queue changes
   useEffect(() => {
     if (!isPatrolActive) {
       lastPatrolFocusedIdRef.current = null;
@@ -222,7 +223,7 @@ export default function App() {
     }
   }, [isPatrolActive, patrolSignature, patrolIndex, majorPatrolQueue]);
 
-  // Dwell 30 seconds on each M >= 5.0 location before cycling to the next one
+  // Dwell 30 seconds on each M >= 6.0 location before cycling to the next one
   useEffect(() => {
     if (!isPatrolActive || majorPatrolQueue.length <= 1) return;
 
@@ -233,10 +234,10 @@ export default function App() {
     return () => window.clearInterval(timerId);
   }, [isPatrolActive, majorPatrolQueue.length, patrolSignature]);
 
-  // Requirement 2 & 3: Today's highest M > 6.0 global earthquake (strictly same local day; hidden if none today)
+  // Today's highest M >= 6.0 global earthquake (strictly same local day; hidden if none today)
   const todayMajorPrayerEvent = useMemo(() => {
     const todaysMajor = todayEvents
-      .filter((ev) => ev.magnitude > 6.0 && isSameLocalDay(ev.time, nowMs))
+      .filter((ev) => ev.magnitude >= MAJOR_QUAKE_THRESHOLD && isSameLocalDay(ev.time, nowMs))
       .sort((a, b) => b.magnitude - a.magnitude || b.time - a.time);
     return todaysMajor[0] ?? null;
   }, [todayEvents, nowMs]);
@@ -486,27 +487,27 @@ export default function App() {
 
                 {/* Top-Right of Center Canvas: Compact Globe Camera & Earth Mode Controls */}
                 <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end">
-                  {/* M5+ Auto-Focus Patrol indicator / resume control */}
+                  {/* M6+ Auto-Focus Patrol indicator / resume control */}
                   {majorPatrolQueue.length > 0 && (
                     <button
                       type="button"
                       onClick={handleTogglePatrol}
                       title={
                         isPatrolActive
-                          ? 'Auto-focusing M≥5.0 events (30s each). Click or drag globe for manual control.'
-                          : 'Resume automatic M≥5.0 focus patrol (highest magnitude first, 30s each)'
+                          ? 'Auto-focusing M≥6.0 events (30s each). Click or drag globe for manual control.'
+                          : 'Resume automatic M≥6.0 focus patrol (highest magnitude first, 30s each)'
                       }
                       className={`h-8 px-2.5 rounded-lg cmd-tile text-[11px] font-mono tabular-nums flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         isPatrolActive
-                          ? 'text-orange-200 border-orange-400/45 bg-orange-500/15'
+                          ? 'text-red-200 border-red-400/45 bg-red-500/15'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       <Radar className="w-3.5 h-3.5" />
                       <span>
                         {isPatrolActive
-                          ? `M5+ Auto ${Math.min(patrolIndex + 1, majorPatrolQueue.length)}/${majorPatrolQueue.length}`
-                          : 'M5+ Auto'}
+                          ? `M6+ Auto ${Math.min(patrolIndex + 1, majorPatrolQueue.length)}/${majorPatrolQueue.length}`
+                          : 'M6+ Auto'}
                       </span>
                     </button>
                   )}
