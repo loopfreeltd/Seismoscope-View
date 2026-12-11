@@ -146,12 +146,28 @@ function buildFallbackSnapshot(): EarthquakeEvent[] {
   }));
 }
 
+const FEED_TIMEOUT_MS = 8000;
+
 export async function fetchUsgsFeed(feed: FeedTimeframe, signal?: AbortSignal): Promise<FeedResponse> {
   const url = `${USGS_BASE}/${feed}.geojson`;
 
+  // A caller abort must propagate, but a slow/unreachable USGS endpoint should
+  // fall back to the bundled snapshot instead of leaving the UI empty forever.
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, FEED_TIMEOUT_MS);
+  const onCallerAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+
   try {
     const response = await fetch(url, {
-      signal,
+      signal: controller.signal,
       headers: { Accept: 'application/json' },
     });
 
@@ -185,7 +201,9 @@ export async function fetchUsgsFeed(feed: FeedTimeframe, signal?: AbortSignal): 
       feedTitle: data.metadata?.title || FEED_METADATA[feed].label,
     };
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    // Only a caller-initiated abort should reject; timeouts and network errors
+    // resolve with the offline snapshot so the interface always has data.
+    if (!timedOut && err instanceof DOMException && err.name === 'AbortError') {
       throw err;
     }
     return {
@@ -194,5 +212,8 @@ export async function fetchUsgsFeed(feed: FeedTimeframe, signal?: AbortSignal): 
       source: 'snapshot-fallback',
       feedTitle: `${FEED_METADATA[feed].label} (Offline Snapshot)`,
     };
+  } finally {
+    window.clearTimeout(timer);
+    signal?.removeEventListener('abort', onCallerAbort);
   }
 }

@@ -372,6 +372,7 @@ export default function App() {
         candleStatus={candleStatus}
         onLightCandle={handleLightCandle}
         onOpenShare={() => setIsShareModalOpen(true)}
+        loading={loading}
       />
 
       {/* ================================================================= */}

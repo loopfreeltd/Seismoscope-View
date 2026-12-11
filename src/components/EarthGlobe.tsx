@@ -5,7 +5,7 @@ import type { EarthquakeEvent, StationLink } from '../types/seismic';
 import {
   createGraticuleGeometry,
   createGreatCircleCurve,
-  createRealisticEarthTextures,
+  createPlaceholderEarthTextures,
   createSeismicContourHatchGeometry,
   latLonToVec3,
 } from '../utils/earthGeometry';
@@ -269,14 +269,15 @@ export function EarthGlobe({
     const earthGroup = new THREE.Group();
     scene.add(earthGroup);
 
-    // Instant fallback procedural textures while real NASA 8K/4K local textures decode
-    const fallback = createRealisticEarthTextures(maxAnisotropy);
+    // Lightweight placeholder textures while the real WebP satellite maps decode.
+    // (The detailed procedural generator costs hundreds of ms on phones.)
+    const fallback = createPlaceholderEarthTextures(maxAnisotropy);
     const loadedSatelliteTextures: THREE.Texture[] = [];
 
     const initialModeMix = earthModeRef.current === 'day-night' ? 1.0 : 0.0;
 
     // 1. Unified Real NASA 8K Satellite Earth Shader (Night Black Marble <-> Real Day-Night Terminator)
-    const earthGeo = new THREE.SphereGeometry(GLOBE_RADIUS, 128, 96);
+    const earthGeo = new THREE.SphereGeometry(GLOBE_RADIUS, 96, 64);
     const earthShaderMat = new THREE.ShaderMaterial({
       uniforms: {
         uDayMap: { value: fallback.albedoMap },
@@ -424,7 +425,7 @@ export function EarthGlobe({
     earthGroup.add(earthMesh);
 
     // 2. Inner Atmospheric Limb Scattering (R = 1.015)
-    const innerAtmoGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.015, 96, 72);
+    const innerAtmoGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.015, 64, 48);
     const innerAtmoMat = new THREE.ShaderMaterial({
       uniforms: {
         uSunDir: { value: SUN_DIR_WORLD.clone() },
@@ -479,7 +480,7 @@ export function EarthGlobe({
     earthGroup.add(innerAtmoMesh);
 
     // 4. Outer Orbital Rayleigh Halo (R = 1.050, BackSide)
-    const outerAtmoGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.050, 96, 72);
+    const outerAtmoGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.050, 64, 48);
     const outerAtmoMat = new THREE.ShaderMaterial({
       uniforms: {
         uSunDir: { value: SUN_DIR_WORLD.clone() },

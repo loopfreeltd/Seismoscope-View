@@ -28,6 +28,7 @@ interface MobileCompanionProps {
   candleStatus: CandleStatus;
   onLightCandle: () => Promise<boolean>;
   onOpenShare: () => void;
+  loading: boolean;
 }
 
 /**
@@ -53,6 +54,7 @@ export function MobileCompanion({
   candleStatus,
   onLightCandle,
   onOpenShare,
+  loading,
 }: MobileCompanionProps) {
   const [activeTab, setActiveTab] = useState<MobileTab>('globe');
   // Only mount the compact globe while the mobile layout is actually visible;
@@ -96,6 +98,15 @@ export function MobileCompanion({
                   resetNonce={resetNonce}
                   isCompact={true}
                 />
+              )}
+
+              {/* Instant feedback while the first USGS feed / WebGL scene is loading */}
+              {loading && events.length === 0 && (
+                <div className="pointer-events-none absolute inset-0 z-[1] flex items-center justify-center">
+                  <span className="text-[11px] tracking-[0.18em] text-slate-400 animate-pulse">
+                    SYNCING SEISMIC FEED…
+                  </span>
+                </div>
               )}
 
               {/* Subtle top floating telemetry strip + Night / Day-Night toggle */}
@@ -144,6 +155,8 @@ export function MobileCompanion({
                 </button>
               )}
 
+              {loading && events.length === 0 && <MobileEventSkeletons count={7} />}
+
               {events.slice(0, 30).map((ev) => (
                 <MobileEventCard
                   key={ev.id}
@@ -163,29 +176,36 @@ export function MobileCompanion({
               <h1 className="text-base font-semibold text-slate-100">Global Event Stream</h1>
               <span className="font-mono text-xs text-slate-400 tabular-nums">{events.length} events</span>
             </div>
-            {events.map((ev) => (
-              <MobileEventCard
-                key={ev.id}
-                event={ev}
-                isSelected={selectedEvent?.id === ev.id}
-                nowMs={nowMs}
-                onSelect={handleCardSelect}
-              />
-            ))}
+            {loading && events.length === 0 ? (
+              <MobileEventSkeletons count={10} />
+            ) : (
+              events.map((ev) => (
+                <MobileEventCard
+                  key={ev.id}
+                  event={ev}
+                  isSelected={selectedEvent?.id === ev.id}
+                  nowMs={nowMs}
+                  onSelect={handleCardSelect}
+                />
+              ))
+            )}
           </div>
         )}
 
-        {activeTab === 'waveform' && selectedEvent && (
-          <div className="flex-1 min-h-0 overflow-y-auto cmd-scroll p-3">
-            <WaveformAnalysisPanel
-              event={selectedEvent}
-              stationLinks={stationLinks}
-              activeStationIndex={activeStationIndex}
-              onSelectStationIndex={onSelectStationIndex}
-              embedded={true}
-            />
-          </div>
-        )}
+        {activeTab === 'waveform' &&
+          (selectedEvent ? (
+            <div className="flex-1 min-h-0 overflow-y-auto cmd-scroll p-3">
+              <WaveformAnalysisPanel
+                event={selectedEvent}
+                stationLinks={stationLinks}
+                activeStationIndex={activeStationIndex}
+                onSelectStationIndex={onSelectStationIndex}
+                embedded={true}
+              />
+            </div>
+          ) : (
+            <MobileEmptyHint text={loading ? 'LOADING WAVEFORM DATA…' : 'NO EVENT SELECTED'} />
+          ))}
 
         {activeTab === 'stations' && (
           <div className="flex-1 min-h-0 overflow-y-auto cmd-scroll px-3.5 py-4 space-y-2.5">
@@ -195,6 +215,13 @@ export function MobileCompanion({
                 {selectedEvent ? `M${selectedEvent.magnitude.toFixed(1)}` : 'GSN'}
               </span>
             </div>
+            {stationLinks.length === 0 && (
+              <MobileEmptyHint
+                text={loading ? 'LOADING STATION TELEMETRY…' : 'NO STATION DATA'}
+                compact
+              />
+            )}
+
             {stationLinks.map((link, idx) => (
               <button
                 key={link.station.id}
@@ -321,5 +348,23 @@ function MobileEventCard({
         </div>
       </div>
     </button>
+  );
+}
+
+function MobileEventSkeletons({ count }: { count: number }) {
+  return (
+    <div className="space-y-2.5" aria-hidden="true">
+      {Array.from({ length: count }).map((_, idx) => (
+        <div key={idx} className="h-[64px] rounded-xl bg-slate-800/35 animate-pulse" />
+      ))}
+    </div>
+  );
+}
+
+function MobileEmptyHint({ text, compact = false }: { text: string; compact?: boolean }) {
+  return (
+    <div className={compact ? 'py-6 text-center' : 'flex-1 flex items-center justify-center py-10 text-center'}>
+      <span className="text-[11px] tracking-[0.18em] text-slate-500 animate-pulse">{text}</span>
+    </div>
   );
 }

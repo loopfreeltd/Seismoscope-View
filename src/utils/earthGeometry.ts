@@ -556,6 +556,78 @@ export function createRealisticEarthTextures(maxAnisotropy: number): RealisticEa
 }
 
 /**
+ * Cheap placeholder textures shown for the brief moment before the real WebP
+ * satellite maps decode. Unlike createRealisticEarthTextures (2048x1024 canvas,
+ * per-pixel noise passes and city-light loops), this runs in a few milliseconds
+ * and never blocks input on phones.
+ */
+export function createPlaceholderEarthTextures(maxAnisotropy: number): RealisticEarthTextures {
+  const make = (
+    width: number,
+    height: number,
+    isColor: boolean,
+    paint: (ctx: CanvasRenderingContext2D) => void,
+  ): THREE.CanvasTexture => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d')!;
+    paint(ctx);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.anisotropy = Math.min(maxAnisotropy, 8);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  const albedoMap = make(256, 128, true, (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, '#0a1f3d');
+    g.addColorStop(0.5, '#061426');
+    g.addColorStop(1, '#0a1f3d');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = 'rgba(90, 150, 210, 0.10)';
+    ctx.lineWidth = 1;
+    for (let y = 16; y < 128; y += 16) {
+      ctx.beginPath();
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(256, y + 0.5);
+      ctx.stroke();
+    }
+  });
+
+  const nightLightsMap = make(256, 128, true, (ctx) => {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 256, 128);
+    let seed = 987654321;
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 160; i++) {
+      ctx.fillStyle = `rgba(255, 214, 140, ${(0.25 + rand() * 0.5).toFixed(2)})`;
+      ctx.fillRect(rand() * 256, 28 + rand() * 72, 1, 1);
+    }
+  });
+
+  const solid = (color: string) =>
+    make(2, 2, false, (ctx) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 2, 2);
+    });
+
+  return {
+    albedoMap,
+    bumpMap: solid('#808080'),
+    roughnessMap: solid('#b0b0b0'),
+    nightLightsMap,
+    cloudsMap: solid('#000000'),
+  };
+}
+
+/**
  * Build fine precision lat/long graticule (optional overlay toggle).
  */
 export function createGraticuleGeometry(radius: number): {
