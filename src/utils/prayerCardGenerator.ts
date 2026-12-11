@@ -68,7 +68,7 @@ export function buildXShareUrl(text: string, appUrl: string): string {
     text,
     url: appUrl,
   });
-  return `https://twitter.com/intent/tweet?${params.toString()}`;
+  return `https://x.com/intent/tweet?${params.toString()}`;
 }
 
 export async function generatePrayerShareAssets(
