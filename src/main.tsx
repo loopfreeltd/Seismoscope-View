@@ -1,8 +1,52 @@
-import {createRoot} from 'react-dom/client';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+
+/** Last-resort guard: a render failure must not blank the entire site. */
+class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('[App] render error', error, info);
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <div
+          style={{
+            minHeight: '100vh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: '#04070d',
+            color: '#94a3b8',
+            fontFamily: 'system-ui, sans-serif',
+            fontSize: 13,
+            letterSpacing: '0.04em',
+          }}
+        >
+          Something went wrong — please reload the page.
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+// Marks the bundle as executed so the boot diagnostic in index.html stops.
+(window as unknown as { __appBooted?: boolean }).__appBooted = true;
 
 const rootEl = document.getElementById('root')!;
 // Clear the static boot loader from index.html before React takes over the container.
 document.getElementById('boot-loader')?.remove();
-createRoot(rootEl).render(<App />);
+createRoot(rootEl).render(
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>,
+);

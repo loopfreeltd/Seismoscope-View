@@ -27,10 +27,12 @@ export function PrayerVigilBar({
 }: PrayerVigilBarProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [justLit, setJustLit] = useState(false);
+  const [lighting, setLighting] = useState(false);
 
   const isLitVisual = candleStatus.hasLitThisEvent || candleStatus.hasLitToday || justLit;
 
   const handleCandleClick = async () => {
+    if (lighting) return;
     if (!candleStatus.canLight) {
       if (candleStatus.blockReason === 'already-lit-event') {
         setNotice('Already lit for this earthquake');
@@ -41,46 +43,43 @@ export function PrayerVigilBar({
       return;
     }
 
-    const ok = await onLightCandle();
-    if (ok) {
-      setJustLit(true);
-      setNotice('White candle lit in solidarity');
-      window.setTimeout(() => setNotice(null), 4000);
+    setLighting(true);
+    try {
+      const ok = await onLightCandle();
+      if (ok) {
+        setJustLit(true);
+        setNotice('White candle lit in solidarity');
+        window.setTimeout(() => setNotice(null), 4000);
+      }
+    } finally {
+      setLighting(false);
     }
   };
 
   const helperCopy =
     notice ??
     (isLitVisual
-      ? 'Your candle is burning · 1 prayer per day'
+      ? 'Your candle is burning'
       : 'Click the white candle to pray');
 
   return (
     <section
       aria-label="Earthquake prayer vigil"
-      className={`pointer-events-auto relative w-fit max-w-[calc(100vw-2rem)] mx-auto rounded-2xl bg-transparent border border-white/[0.14] ${
-        compact ? 'pl-3.5 pr-16 py-2' : 'pl-5 pr-20 py-2.5'
+      className={`pointer-events-auto relative mx-auto bg-transparent border border-white/[0.14] ${
+        compact
+          ? 'w-full max-w-none rounded-none border-x-0 pl-3 pr-3 py-2'
+          : 'w-fit max-w-[calc(100vw-2rem)] rounded-2xl pl-5 pr-5 py-2.5'
       }`}
       style={{
         boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08)',
         textShadow: '0 1px 12px rgba(0, 2, 8, 0.96)',
       }}
     >
-      {/* Top-right corner Share Button */}
-      <button
-        type="button"
-        onClick={onOpenShare}
-        title="Generate prayer card and share on X"
-        aria-label="Share prayer vigil on X"
-        className="absolute top-2 right-2 z-10 h-6 px-2 rounded-md border border-white/16 bg-transparent hover:bg-white/10 hover:border-amber-200/45 text-[11px] font-medium text-slate-200 hover:text-amber-100 flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-      >
-        <Share2 className="w-3 h-3" />
-        <span>Share</span>
-      </button>
 
-      <div className={`flex items-center ${compact ? 'gap-3.5' : 'gap-5'}`}>
+      <div className={compact ? 'flex items-center justify-center gap-2' : 'flex items-center gap-5'}>
         {/* LEFT: Global total lit candles + compact affected region */}
-        <div className={`flex items-center min-w-0 ${compact ? 'gap-3' : 'gap-4'}`}>
+        <div className={`flex items-center min-w-0 ${compact ? 'gap-2' : 'gap-4'}`}>
+          {/* LEFT: total candles lit worldwide */}
           <div className="shrink-0 flex flex-col">
             <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-amber-200/80 whitespace-nowrap">
               Global Lit
@@ -96,17 +95,17 @@ export function PrayerVigilBar({
 
           <div className="h-8 w-px bg-white/15 shrink-0" aria-hidden="true" />
 
-          <div className="min-w-0 max-w-[210px] sm:max-w-[260px]">
-            <div className="flex items-center gap-1.5 min-w-0">
+          <div className={compact ? 'min-w-0' : 'min-w-0 max-w-[260px]'}>
+            <div className="flex min-w-0 items-center gap-1.5">
               <span className="font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded border border-red-400/50 bg-red-500/20 text-red-200 shrink-0">
                 M{event.magnitude.toFixed(1)}
               </span>
-              <span className="text-xs sm:text-[13px] font-semibold text-white truncate">
-                Pray for {event.regionShort || event.place}
+              <span className="min-w-0 truncate text-xs sm:text-[13px] font-semibold text-white">
+                {event.regionShort || event.place}
               </span>
             </div>
             <p
-              className={`mt-0.5 text-[11px] truncate transition-colors ${
+              className={`mt-0.5 truncate text-[11px] transition-colors ${
                 notice ? 'text-amber-200' : 'text-slate-300/85'
               }`}
             >
@@ -115,11 +114,14 @@ export function PrayerVigilBar({
           </div>
         </div>
 
-        {/* RIGHT: Interactive White Candle */}
+        {/* RIGHT: Interactive White Candle + Share */}
+        <div className={compact ? 'flex items-stretch gap-2.5' : 'flex items-stretch gap-4'}>
         <button
           type="button"
           onClick={handleCandleClick}
           aria-pressed={isLitVisual}
+          aria-busy={lighting}
+          disabled={lighting}
           aria-label={
             isLitVisual
               ? 'White candle lit'
@@ -127,7 +129,7 @@ export function PrayerVigilBar({
                 ? `Light a white candle for ${event.regionShort || event.place}`
                 : 'Daily candle limit reached'
           }
-          className={`group relative shrink-0 flex items-center gap-2 px-2.5 py-1 rounded-xl border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-300/70 ${
+          className={`group relative shrink-0 flex items-center gap-2 px-2.5 py-1 rounded-xl border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-300/70 disabled:opacity-60 disabled:cursor-wait ${
             isLitVisual
               ? 'border-amber-300/45 bg-amber-300/[0.06]'
               : candleStatus.canLight
@@ -165,6 +167,21 @@ export function PrayerVigilBar({
 
           <WhiteCandleSvg lit={isLitVisual} />
         </button>
+
+        {/* Share: inline on every layout, stretched to the candle's height */}
+        <button
+          type="button"
+          onClick={onOpenShare}
+          title="Generate prayer card and share on X"
+          aria-label="Share prayer vigil on X"
+          className={`shrink-0 self-stretch flex items-center justify-center gap-1 rounded-xl border border-white/16 bg-transparent hover:bg-white/10 hover:border-amber-200/45 font-medium text-slate-200 hover:text-amber-100 transition-colors cursor-pointer whitespace-nowrap ${
+            compact ? 'px-2 text-[11px]' : 'px-3 text-xs'
+          }`}
+        >
+          <Share2 className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+          <span>Share</span>
+        </button>
+        </div>
       </div>
     </section>
   );

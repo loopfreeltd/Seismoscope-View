@@ -60,7 +60,7 @@ export function buildPrayerShareCopy(event: EarthquakeEvent, globalTotal: number
       ? `${globalTotal.toLocaleString()} people worldwide`
       : 'others around the world';
 
-  return `A magnitude ${mag} earthquake struck ${location} today. I just lit a white candle in solidarity with everyone affected. Join ${countPhrase} in sending strength and prayers for safety. #PrayFor${tag} #Earthquake #Seismoscope`;
+  return `A magnitude ${mag} earthquake struck ${location} in the last 24 hours. I just lit a white candle in solidarity with everyone affected. Join ${countPhrase} in sending strength and prayers for safety. #PrayFor${tag} #Earthquake #Seismoscope`;
 }
 
 export function buildXShareUrl(text: string, appUrl: string): string {
@@ -150,138 +150,262 @@ export async function generatePrayerShareAssets(
   ctx.fillStyle = halo;
   ctx.fillRect(candleCenterX - 300, flameY - 300, 600, 600);
 
-  // 5. Sculpted White Pillar Candle
-  const candleW = 86;
-  const candleH = 228;
-  const candleX = candleCenterX - candleW / 2;
-  const candleTopY = flameY + 46;
+  // 5. Photorealistic white pillar candle with melted rim, wax drips and ceramic saucer
+  const candleW = 112;
+  const candleH = 248;
+  const candleTopY = 300;
+  const candleBottomY = candleTopY + candleH;
+  const rimY = candleTopY + 2;
+  const plateY = candleBottomY + 16;
+  const topHalf = candleW / 2;
+  const botHalf = candleW / 2 + 5;
 
-  // Soft shadow pedestal under candle
+  // 5a. Ambient pool of warm light around the candle base
   const baseGlow = ctx.createRadialGradient(
     candleCenterX,
-    candleTopY + candleH + 8,
-    12,
+    plateY - 40,
+    10,
     candleCenterX,
-    candleTopY + candleH + 8,
-    120,
+    plateY - 40,
+    200,
   );
-  baseGlow.addColorStop(0, 'rgba(255, 235, 190, 0.22)');
-  baseGlow.addColorStop(1, 'rgba(255, 235, 190, 0)');
+  baseGlow.addColorStop(0, 'rgba(255, 226, 170, 0.28)');
+  baseGlow.addColorStop(1, 'rgba(255, 226, 170, 0)');
   ctx.fillStyle = baseGlow;
-  ctx.fillRect(candleCenterX - 130, candleTopY + candleH - 22, 260, 64);
+  ctx.fillRect(candleCenterX - 210, plateY - 200, 420, 240);
 
-  // White wax cylinder gradient
-  const waxGrad = ctx.createLinearGradient(candleX, candleTopY, candleX + candleW, candleTopY);
-  waxGrad.addColorStop(0, '#cbd5e1');
-  waxGrad.addColorStop(0.28, '#f8fafc');
-  waxGrad.addColorStop(0.58, '#ffffff');
-  waxGrad.addColorStop(0.86, '#e2e8f0');
-  waxGrad.addColorStop(1, '#94a3b8');
+  // 5b. Ceramic saucer under the candle
+  const saucerShadow = ctx.createRadialGradient(
+    candleCenterX,
+    plateY + 20,
+    14,
+    candleCenterX,
+    plateY + 20,
+    170,
+  );
+  saucerShadow.addColorStop(0, 'rgba(0, 0, 0, 0.5)');
+  saucerShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = saucerShadow;
+  ctx.beginPath();
+  ctx.ellipse(candleCenterX, plateY + 18, 168, 36, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const saucerGrad = ctx.createLinearGradient(
+    candleCenterX - 140,
+    plateY - 26,
+    candleCenterX + 140,
+    plateY + 26,
+  );
+  saucerGrad.addColorStop(0, '#8b9bb0');
+  saucerGrad.addColorStop(0.24, '#f8fafc');
+  saucerGrad.addColorStop(0.55, '#ffffff');
+  saucerGrad.addColorStop(0.84, '#e2e8f0');
+  saucerGrad.addColorStop(1, '#8798ac');
+  ctx.beginPath();
+  ctx.ellipse(candleCenterX, plateY, 140, 36, 0, 0, Math.PI * 2);
+  ctx.fillStyle = saucerGrad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  const dishGrad = ctx.createLinearGradient(candleCenterX, plateY - 24, candleCenterX, plateY + 16);
+  dishGrad.addColorStop(0, '#d5dee8');
+  dishGrad.addColorStop(1, '#f4f7fb');
+  ctx.beginPath();
+  ctx.ellipse(candleCenterX, plateY - 4, 101, 24, 0, 0, Math.PI * 2);
+  ctx.fillStyle = dishGrad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // 5c. Slightly tapered wax body
+  const bodyPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(candleCenterX - topHalf, candleTopY);
+    ctx.lineTo(candleCenterX - botHalf, candleBottomY - 8);
+    ctx.quadraticCurveTo(candleCenterX - botHalf, candleBottomY, candleCenterX - botHalf + 8, candleBottomY);
+    ctx.lineTo(candleCenterX + botHalf - 8, candleBottomY);
+    ctx.quadraticCurveTo(candleCenterX + botHalf, candleBottomY, candleCenterX + botHalf, candleBottomY - 8);
+    ctx.lineTo(candleCenterX + topHalf, candleTopY);
+    ctx.closePath();
+  };
+
+  const waxGrad = ctx.createLinearGradient(
+    candleCenterX - topHalf,
+    candleTopY,
+    candleCenterX + topHalf,
+    candleTopY,
+  );
+  waxGrad.addColorStop(0, '#b6c2d2');
+  waxGrad.addColorStop(0.22, '#eef3f9');
+  waxGrad.addColorStop(0.5, '#ffffff');
+  waxGrad.addColorStop(0.78, '#e9eef5');
+  waxGrad.addColorStop(1, '#a4b1c3');
 
   ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(candleX, candleTopY, candleW, candleH, [10, 10, 6, 6]);
+  bodyPath();
   ctx.fillStyle = waxGrad;
   ctx.fill();
+  ctx.clip();
 
-  // Warm upper wax translucency glow from flame
-  const waxWarm = ctx.createLinearGradient(candleX, candleTopY, candleX, candleTopY + 115);
-  waxWarm.addColorStop(0, 'rgba(254, 215, 130, 0.52)');
-  waxWarm.addColorStop(0.45, 'rgba(251, 191, 36, 0.14)');
+  // Subtle vertical wax striations for a hand-poured texture
+  for (let i = 0; i < 15; i++) {
+    const sx = candleCenterX - topHalf + (i / 14) * candleW;
+    const a = 0.05 + (i % 3) * 0.04;
+    ctx.strokeStyle = i % 2 ? `rgba(255, 255, 255, ${a})` : `rgba(148, 163, 184, ${a})`;
+    ctx.lineWidth = 1 + (i % 2);
+    ctx.beginPath();
+    ctx.moveTo(sx, candleTopY + 14);
+    ctx.bezierCurveTo(sx + 2, candleTopY + 90, sx - 2, candleTopY + 170, sx + 1, candleBottomY - 6);
+    ctx.stroke();
+  }
+
+  // Warm translucency near the flame
+  const waxWarm = ctx.createLinearGradient(candleCenterX, candleTopY, candleCenterX, candleTopY + 165);
+  waxWarm.addColorStop(0, 'rgba(255, 214, 140, 0.55)');
+  waxWarm.addColorStop(0.4, 'rgba(251, 191, 36, 0.16)');
   waxWarm.addColorStop(1, 'rgba(251, 191, 36, 0)');
   ctx.fillStyle = waxWarm;
-  ctx.fill();
+  ctx.fillRect(candleCenterX - topHalf - 12, candleTopY, candleW + 24, 175);
   ctx.restore();
 
-  // Candle top rim ellipse
+  // 5d. Melted wax rim and pool
   ctx.beginPath();
-  ctx.ellipse(candleCenterX, candleTopY + 3, candleW / 2, 10, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#fef3c7';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  // Wax drip highlight
-  ctx.beginPath();
-  ctx.roundRect(candleX + 18, candleTopY + 8, 9, 34, 4.5);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+  ctx.ellipse(candleCenterX, rimY, topHalf, 12, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#f8fafc';
   ctx.fill();
 
-  // Wick
-  ctx.strokeStyle = '#1e293b';
-  ctx.lineWidth = 2.6;
+  const poolGrad = ctx.createRadialGradient(candleCenterX, rimY, 2, candleCenterX, rimY, topHalf);
+  poolGrad.addColorStop(0, 'rgba(255, 228, 170, 0.95)');
+  poolGrad.addColorStop(0.62, 'rgba(255, 244, 216, 0.9)');
+  poolGrad.addColorStop(1, 'rgba(241, 245, 249, 0.92)');
   ctx.beginPath();
-  ctx.moveTo(candleCenterX, candleTopY + 2);
-  ctx.lineTo(candleCenterX, candleTopY - 14);
+  ctx.ellipse(candleCenterX, rimY, topHalf - 4, 9, 0, 0, Math.PI * 2);
+  ctx.fillStyle = poolGrad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.lineWidth = 1.4;
   ctx.stroke();
 
-  // Outer golden teardrop flame
-  ctx.save();
+  // 5e. Wax drips running over the rim
+  const drawDrip = (dx: number, len: number, w: number) => {
+    const x = candleCenterX + dx;
+    const g = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+    g.addColorStop(0, '#d7e1ec');
+    g.addColorStop(0.42, '#ffffff');
+    g.addColorStop(1, '#c2cddd');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x - w / 2, rimY);
+    ctx.bezierCurveTo(x - w / 2, rimY + len * 0.72, x - w * 0.78, rimY + len * 0.86, x, rimY + len);
+    ctx.bezierCurveTo(x + w * 0.78, rimY + len * 0.86, x + w / 2, rimY + len * 0.72, x + w / 2, rimY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  };
+  drawDrip(-44, 36, 13);
+  drawDrip(-19, 62, 11);
+  drawDrip(14, 27, 9);
+  drawDrip(39, 48, 12);
+
+  // 5f. Wick
+  ctx.strokeStyle = '#262626';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(candleCenterX, candleTopY - 11);
-  ctx.bezierCurveTo(
-    candleCenterX - 24,
-    candleTopY - 26,
-    candleCenterX - 18,
-    candleTopY - 64,
+  ctx.moveTo(candleCenterX, rimY);
+  ctx.quadraticCurveTo(candleCenterX + 3, rimY - 9, candleCenterX + 1, rimY - 17);
+  ctx.stroke();
+
+  // 5g. Layered flame with soft ambient glow
+  const flameBaseY = rimY - 12;
+  const flameGlow = ctx.createRadialGradient(
     candleCenterX,
-    candleTopY - 88,
+    flameBaseY - 42,
+    4,
+    candleCenterX,
+    flameBaseY - 42,
+    125,
+  );
+  flameGlow.addColorStop(0, 'rgba(255, 240, 200, 0.55)');
+  flameGlow.addColorStop(0.45, 'rgba(251, 191, 36, 0.18)');
+  flameGlow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+  ctx.fillStyle = flameGlow;
+  ctx.fillRect(candleCenterX - 135, flameBaseY - 175, 270, 220);
+
+  ctx.beginPath();
+  ctx.moveTo(candleCenterX, flameBaseY);
+  ctx.bezierCurveTo(
+    candleCenterX - 31,
+    flameBaseY - 35,
+    candleCenterX - 23,
+    flameBaseY - 80,
+    candleCenterX,
+    flameBaseY - 110,
   );
   ctx.bezierCurveTo(
-    candleCenterX + 18,
-    candleTopY - 64,
-    candleCenterX + 24,
-    candleTopY - 26,
+    candleCenterX + 23,
+    flameBaseY - 80,
+    candleCenterX + 31,
+    flameBaseY - 35,
     candleCenterX,
-    candleTopY - 11,
+    flameBaseY,
   );
   const outerFlameGrad = ctx.createLinearGradient(
     candleCenterX,
-    candleTopY - 88,
+    flameBaseY - 110,
     candleCenterX,
-    candleTopY - 10,
+    flameBaseY,
   );
-  outerFlameGrad.addColorStop(0, '#fef08a');
-  outerFlameGrad.addColorStop(0.5, '#f59e0b');
-  outerFlameGrad.addColorStop(1, '#ea580c');
+  outerFlameGrad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+  outerFlameGrad.addColorStop(0.45, 'rgba(251, 191, 36, 0.98)');
+  outerFlameGrad.addColorStop(1, 'rgba(234, 88, 12, 0.95)');
   ctx.fillStyle = outerFlameGrad;
   ctx.fill();
 
   // Inner bright white-gold core
   ctx.beginPath();
-  ctx.moveTo(candleCenterX, candleTopY - 15);
+  ctx.moveTo(candleCenterX, flameBaseY - 12);
   ctx.bezierCurveTo(
-    candleCenterX - 11,
-    candleTopY - 26,
-    candleCenterX - 8,
-    candleTopY - 50,
+    candleCenterX - 13,
+    flameBaseY - 32,
+    candleCenterX - 9,
+    flameBaseY - 60,
     candleCenterX,
-    candleTopY - 66,
+    flameBaseY - 78,
   );
   ctx.bezierCurveTo(
-    candleCenterX + 8,
-    candleTopY - 50,
-    candleCenterX + 11,
-    candleTopY - 26,
+    candleCenterX + 9,
+    flameBaseY - 60,
+    candleCenterX + 13,
+    flameBaseY - 32,
     candleCenterX,
-    candleTopY - 15,
+    flameBaseY - 12,
   );
   ctx.fillStyle = '#fffbeb';
   ctx.fill();
-  ctx.restore();
+
+  // Cool blue base at the wick
+  ctx.beginPath();
+  ctx.ellipse(candleCenterX, flameBaseY - 7, 9, 5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(96, 165, 250, 0.5)';
+  ctx.fill();
 
   // Rising warm sparks
   const sparks = [
-    { x: -24, y: -115, r: 2.2, a: 0.7 },
-    { x: 18, y: -138, r: 1.8, a: 0.55 },
-    { x: -8, y: -162, r: 1.4, a: 0.4 },
-    { x: 32, y: -96, r: 1.6, a: 0.5 },
+    { x: -26, y: -142, r: 2.2, a: 0.7 },
+    { x: 19, y: -168, r: 1.8, a: 0.55 },
+    { x: -8, y: -196, r: 1.4, a: 0.4 },
+    { x: 34, y: -122, r: 1.6, a: 0.5 },
   ];
   for (const sp of sparks) {
     ctx.fillStyle = `rgba(253, 224, 71, ${sp.a})`;
     ctx.beginPath();
-    ctx.arc(candleCenterX + sp.x, candleTopY + sp.y, sp.r, 0, Math.PI * 2);
+    ctx.arc(candleCenterX + sp.x, flameBaseY + sp.y, sp.r, 0, Math.PI * 2);
     ctx.fill();
   }
 

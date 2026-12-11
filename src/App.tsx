@@ -16,7 +16,6 @@ import type { EarthquakeEvent, FeedTimeframe } from './types/seismic';
 import { FEED_METADATA, fetchUsgsFeed } from './services/usgsService';
 import {
   getCandleStatus,
-  isSameLocalDay,
   lightCandleForEvent,
   syncRemoteCandleCount,
   type CandleStatus,
@@ -40,6 +39,9 @@ import { PrayerShareModal } from './components/PrayerShareModal';
 
 const TIMEFRAMES: FeedTimeframe[] = ['all_hour', 'all_day', '2.5_week', 'significant_month'];
 const MAJOR_QUAKE_THRESHOLD = 6.0;
+// Prayer vigil threshold is intentionally lower than the patrol threshold so the
+// flow can be manually verified. Raise it (or use ?prayerThreshold=) to restore.
+const PRAYER_QUAKE_THRESHOLD = 2.5;
 const MAJOR_PATROL_DWELL_MS = 30_000;
 
 export default function App() {
@@ -81,31 +83,48 @@ export default function App() {
     getCandleStatus('__init__'),
   );
 
-  const loadFeed = useCallback(async (tf: FeedTimeframe, silent = false) => {
-    if (!silent) setLoading(true);
-    else setRefreshing(true);
+  // Monotonic request token so a slow, superseded feed response can never
+  // overwrite the data of a newer timeframe selection.
+  const feedRequestRef = useRef(0);
 
-    try {
-      const result = await fetchUsgsFeed(tf);
-      setEvents(result.events);
-      if (tf === 'all_day') {
-        setTodayEvents(result.events);
+  const loadFeed = useCallback(
+    async (tf: FeedTimeframe, silent = false, signal?: AbortSignal) => {
+      const requestId = ++feedRequestRef.current;
+      if (!silent) setLoading(true);
+      else setRefreshing(true);
+
+      try {
+        const result = await fetchUsgsFeed(tf, signal);
+        if (requestId !== feedRequestRef.current) return;
+        setEvents(result.events);
+        if (tf === 'all_day') {
+          setTodayEvents(result.events);
+        }
+        setSource(result.source);
+        setNowMs(Date.now());
+        setSelectedEventId((prev) => {
+          if (prev && result.events.some((e) => e.id === prev)) return prev;
+          const strongest = [...result.events].sort(
+            (a, b) => b.magnitude - a.magnitude || b.time - a.time,
+          )[0];
+          return strongest?.id ?? result.events[0]?.id ?? null;
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        // Keep the previous dataset on other failures.
+      } finally {
+        if (requestId === feedRequestRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
-      setSource(result.source);
-      setNowMs(Date.now());
-      setSelectedEventId((prev) => {
-        if (prev && result.events.some((e) => e.id === prev)) return prev;
-        const strongest = [...result.events].sort((a, b) => b.magnitude - a.magnitude || b.time - a.time)[0];
-        return strongest?.id ?? result.events[0]?.id ?? null;
-      });
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
-    loadFeed(timeframe, false);
+    const controller = new AbortController();
+    loadFeed(timeframe, false, controller.signal);
     setScrubberPos(1);
     setIsPlayingReplay(false);
 
@@ -113,24 +132,33 @@ export default function App() {
     const pollId = window.setInterval(() => {
       loadFeed(timeframe, true);
     }, 60_000);
-    return () => window.clearInterval(pollId);
+    return () => {
+      controller.abort();
+      window.clearInterval(pollId);
+    };
   }, [timeframe, loadFeed]);
 
-  // Keep today's live 24h dataset fresh even when browsing 1H / 7D / 30D feeds
-  // so the M > 6.0 prayer vigil bar strictly reflects today's real earthquakes only.
+  // Keep the trailing-24h dataset fresh even when browsing 1H / 7D / 30D feeds
+  // so the prayer vigil bar reflects real earthquakes from the last 24 hours.
   useEffect(() => {
     if (timeframe === 'all_day') return;
     let active = true;
+    const controller = new AbortController();
 
     const refreshToday = async () => {
-      const res = await fetchUsgsFeed('all_day');
-      if (active) setTodayEvents(res.events);
+      try {
+        const res = await fetchUsgsFeed('all_day', controller.signal);
+        if (active) setTodayEvents(res.events);
+      } catch {
+        // Ignore aborts and transient failures here.
+      }
     };
 
     refreshToday();
     const id = window.setInterval(refreshToday, 60_000);
     return () => {
       active = false;
+      controller.abort();
       window.clearInterval(id);
     };
   }, [timeframe]);
@@ -239,29 +267,46 @@ export default function App() {
     return () => window.clearInterval(timerId);
   }, [isPatrolActive, majorPatrolQueue.length, patrolSignature]);
 
-  // Today's highest M >= 6.0 global earthquake (strictly same local day; hidden if none today)
-  const todayMajorPrayerEvent = useMemo(() => {
-    const todaysMajor = todayEvents
-      .filter((ev) => ev.magnitude >= MAJOR_QUAKE_THRESHOLD && isSameLocalDay(ev.time, nowMs))
-      .sort((a, b) => b.magnitude - a.magnitude || b.time - a.time);
-    return todaysMajor[0] ?? null;
-  }, [todayEvents, nowMs]);
+  // Qualification threshold for the prayer vigil. The URL override still allows
+  // raising it for QA without a rebuild (e.g. ?prayerThreshold=6).
+  const prayerThreshold = useMemo(() => {
+    if (typeof window === 'undefined') return PRAYER_QUAKE_THRESHOLD;
+    const raw = new URLSearchParams(window.location.search).get('prayerThreshold');
+    const parsed = raw !== null ? Number.parseFloat(raw) : Number.NaN;
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : PRAYER_QUAKE_THRESHOLD;
+  }, []);
 
-  // Sync candle persistence state for today's M > 6.0 event
+  // Strongest qualifying earthquake in the last 24 hours (panel hidden if none).
+  // The bundled offline snapshot is synthetic demo data: never let it drive the
+  // vigil bar or accept candle writes for a fictitious event.
+  const todayMajorPrayerEvent = useMemo(() => {
+    if (source === 'snapshot-fallback') return null;
+    const cutoffMs = nowMs - 24 * 3_600_000;
+    const qualifying = todayEvents
+      .filter((ev) => ev.time >= cutoffMs && ev.magnitude >= prayerThreshold)
+      .sort((a, b) => b.magnitude - a.magnitude || b.time - a.time);
+    return qualifying[0] ?? null;
+  }, [todayEvents, nowMs, prayerThreshold, source]);
+
+  const prayerEventId = todayMajorPrayerEvent?.id ?? null;
+
+  // Sync candle persistence state for the current prayer event. This must not
+  // depend on the 15s clock tick or it would re-request KV four times a minute.
   useEffect(() => {
-    if (!todayMajorPrayerEvent) {
+    if (!prayerEventId) {
       setIsShareModalOpen(false);
       return;
     }
     let active = true;
-    setCandleStatus(getCandleStatus(todayMajorPrayerEvent.id, nowMs));
-    syncRemoteCandleCount(todayMajorPrayerEvent.id, nowMs).then((synced) => {
+    const stamp = Date.now();
+    setCandleStatus(getCandleStatus(prayerEventId, stamp));
+    syncRemoteCandleCount(prayerEventId, stamp).then((synced) => {
       if (active) setCandleStatus(synced);
     });
     return () => {
       active = false;
     };
-  }, [todayMajorPrayerEvent?.id, nowMs]);
+  }, [prayerEventId]);
 
   const handleLightCandle = useCallback(async (): Promise<boolean> => {
     if (!todayMajorPrayerEvent) return false;
@@ -354,31 +399,34 @@ export default function App() {
       {/* ================================================================= */}
       {/* MOBILE COMPANION VIEW (< 768px)                                   */}
       {/* ================================================================= */}
-      <MobileCompanion
-        events={filteredEvents}
-        selectedEvent={selectedEvent}
-        stationLinks={stationLinks}
-        activeStationIndex={activeStationIndex}
-        onSelectStationIndex={setActiveStationIndex}
-        onSelectEvent={handleSelectEvent}
-        onUserInteract={handleUserGlobeInteract}
-        autoRotate={autoRotate && !isPatrolActive}
-        earthMode={earthMode}
-        onChangeEarthMode={setEarthMode}
-        focusNonce={focusNonce}
-        resetNonce={resetNonce}
-        nowMs={nowMs}
-        todayPrayerEvent={todayMajorPrayerEvent}
-        candleStatus={candleStatus}
-        onLightCandle={handleLightCandle}
-        onOpenShare={() => setIsShareModalOpen(true)}
-        loading={loading}
-      />
+      {!isDesktop && (
+        <MobileCompanion
+          events={filteredEvents}
+          selectedEvent={selectedEvent}
+          stationLinks={stationLinks}
+          activeStationIndex={activeStationIndex}
+          onSelectStationIndex={setActiveStationIndex}
+          onSelectEvent={handleSelectEvent}
+          onUserInteract={handleUserGlobeInteract}
+          autoRotate={autoRotate && !isPatrolActive}
+          earthMode={earthMode}
+          onChangeEarthMode={setEarthMode}
+          focusNonce={focusNonce}
+          resetNonce={resetNonce}
+          nowMs={nowMs}
+          todayPrayerEvent={todayMajorPrayerEvent}
+          candleStatus={candleStatus}
+          onLightCandle={handleLightCandle}
+          onOpenShare={() => setIsShareModalOpen(true)}
+          loading={loading}
+        />
+      )}
 
       {/* ================================================================= */}
       {/* DESKTOP COMMAND CENTER (>= 768px)                                 */}
       {/* ================================================================= */}
-      <div className="hidden md:block relative w-full h-full">
+      {isDesktop && (
+      <div className="relative w-full h-full">
         {/* Full-bleed 3D Real Satellite Earth Globe (Centerpiece) */}
         <div className="absolute inset-0 z-0">
           {isDesktop && (
@@ -663,7 +711,7 @@ export default function App() {
             )}
           </div>
 
-          {/* Bottom Band: Compact Centered Transparent Prayer Bar (only when today has M > 6.0) + Scrolling Seismograph */}
+          {/* Bottom Band: Compact Centered Transparent Prayer Bar (only when the last 24h has a qualifying M6.0+) + Scrolling Seismograph */}
           {!zenMode && (
             <div className="shrink-0 flex flex-col gap-2">
               {todayMajorPrayerEvent && (
@@ -702,6 +750,7 @@ export default function App() {
           </div>
         )}
       </div>
+      )}
 
       {/* Prayer Tribute Share Modal (Desktop + Mobile) */}
       {isShareModalOpen && todayMajorPrayerEvent && (

@@ -75,10 +75,13 @@ function readLedger(): CandleLedger {
         parsed.globalTotal >= 0
           ? Math.floor(parsed.globalTotal)
           : 0,
+      // Keep the ledger bounded: everything here is a local convenience cache.
       eventCounts:
-        parsed.eventCounts && typeof parsed.eventCounts === 'object' ? { ...parsed.eventCounts } : {},
+        parsed.eventCounts && typeof parsed.eventCounts === 'object'
+          ? Object.fromEntries(Object.entries(parsed.eventCounts).slice(-50))
+          : {},
       litEventIds: Array.isArray(parsed.litEventIds)
-        ? parsed.litEventIds.filter((id): id is string => typeof id === 'string')
+        ? parsed.litEventIds.filter((id): id is string => typeof id === 'string').slice(-50)
         : [],
       lastLitDate: typeof parsed.lastLitDate === 'string' ? parsed.lastLitDate : null,
       lastLitEventId: typeof parsed.lastLitEventId === 'string' ? parsed.lastLitEventId : null,
@@ -213,12 +216,16 @@ export async function lightCandleForEvent(
   const todayKey = getLocalDateKey(nowMs);
   const endpoint = getCandleApiEndpoint();
 
-  // Attempt authoritative sync with Cloudflare Worker KV first when available
+  // Attempt authoritative sync with Cloudflare Worker KV first when available.
+  // Bounded by a timeout so a stalled request cannot leave the button pending.
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 5000);
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ eventId, dateKey: todayKey }),
+      signal: controller.signal,
     });
 
     if (isJsonResponse(res)) {
@@ -257,6 +264,8 @@ export async function lightCandleForEvent(
     }
   } catch {
     // Fall back to local ledger when running without Cloudflare Worker
+  } finally {
+    window.clearTimeout(timer);
   }
 
   // Local fallback persistence (pure static / Vite dev / unconfigured KV)

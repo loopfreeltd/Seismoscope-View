@@ -135,6 +135,19 @@ export function MobileCompanion({
 
         {activeTab === 'globe' && (
           <>
+            {/* Prayer vigil: fixed between the globe and the scrollable event list */}
+            {todayPrayerEvent && (
+              <div className="shrink-0 pt-2 pb-0.5">
+                <PrayerVigilBar
+                  event={todayPrayerEvent}
+                  candleStatus={candleStatus}
+                  onLightCandle={onLightCandle}
+                  onOpenShare={onOpenShare}
+                  compact={true}
+                />
+              </div>
+            )}
+
             {/* Lower 55%: Alert banner + Glassmorphic recent events stack */}
             <div className="flex-1 min-h-0 overflow-y-auto cmd-scroll px-3.5 py-3 space-y-2.5">
               {majorAlert && (
@@ -179,7 +192,7 @@ export function MobileCompanion({
             {loading && events.length === 0 ? (
               <MobileEventSkeletons count={10} />
             ) : (
-              events.map((ev) => (
+              events.slice(0, 60).map((ev) => (
                 <MobileEventCard
                   key={ev.id}
                   event={ev}
@@ -188,6 +201,11 @@ export function MobileCompanion({
                   onSelect={handleCardSelect}
                 />
               ))
+            )}
+            {events.length > 60 && (
+              <p className="pt-2 text-center text-[11px] text-slate-500">
+                Showing the 60 most recent of {events.length} events.
+              </p>
             )}
           </div>
         )}
@@ -255,19 +273,6 @@ export function MobileCompanion({
           </div>
         )}
       </div>
-
-      {/* Horizontal transparent prayer bar above bottom nav when today has an M > 6.0 earthquake */}
-      {todayPrayerEvent && (
-        <div className="shrink-0">
-          <PrayerVigilBar
-            event={todayPrayerEvent}
-            candleStatus={candleStatus}
-            onLightCandle={onLightCandle}
-            onOpenShare={onOpenShare}
-            compact={true}
-          />
-        </div>
-      )}
 
       {/* Bottom Tab Bar: 4 minimal thumb-reachable icons, subtle green accent glow, <= 15% sticky height */}
       <nav

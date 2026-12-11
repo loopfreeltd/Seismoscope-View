@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { EarthquakeEvent } from '../types/seismic';
 import { formatRelativeTime, SEVERITY_PALETTE } from '../utils/seismicPhysics';
@@ -34,6 +35,10 @@ export function EventFeedPanel({
   loading,
   nowMs,
 }: EventFeedPanelProps) {
+  // Cap the initial render; "Show more" grows the list in pages so a 260-event
+  // feed never mounts hundreds of rows at once on low-end hardware.
+  const [visibleCount, setVisibleCount] = useState(120);
+
   return (
     <aside
       aria-label="Live seismic event feed"
@@ -111,7 +116,8 @@ export function EventFeedPanel({
             No seismic events match this filter window.
           </div>
         ) : (
-          events.map((ev) => {
+          <>
+          {events.slice(0, visibleCount).map((ev) => {
             const palette = SEVERITY_PALETTE[ev.severity];
             const isSelected = ev.id === selectedEventId;
 
@@ -164,7 +170,18 @@ export function EventFeedPanel({
                 />
               </button>
             );
-          })
+          })}
+          {events.length > visibleCount && (
+            <button
+              type="button"
+              onClick={() => setVisibleCount((count) => count + 120)}
+              className="w-full py-3 text-[11px] font-medium text-cyan-300 hover:text-cyan-200 border-t border-slate-400/10 cursor-pointer"
+            >
+              Show {Math.min(120, events.length - visibleCount)} more of{' '}
+              {events.length - visibleCount} remaining events
+            </button>
+          )}
+          </>
         )}
       </div>
 

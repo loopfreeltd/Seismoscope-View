@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, Image as ImageIcon, X } from 'lucide-react';
 import type { EarthquakeEvent } from '../types/seismic';
 import {
+  buildPrayerShareCopy,
   buildXShareUrl,
   generatePrayerShareAssets,
   type PrayerShareAssets,
@@ -14,27 +15,126 @@ interface PrayerShareModalProps {
 }
 
 export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareModalProps) {
+  // Freeze the earthquake snapshot for the modal's lifetime: the parent swaps
+  // the event object on every 60s poll, which used to reset the share card.
+  const [frozenEvent] = useState(event);
+  const [frozenTotal] = useState(globalTotal);
+
   const [assets, setAssets] = useState<PrayerShareAssets | null>(null);
   const [customCopy, setCustomCopy] = useState('');
   const [copiedText, setCopiedText] = useState(false);
   const [copiedImage, setCopiedImage] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
   const [copyImageError, setCopyImageError] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(true);
+  const [prepError, setPrepError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const appUrl =
     typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '';
+  // Same earthquake + same day reuses the same card (and share URL).
+  const shareId = useMemo(() => buildShareId(frozenEvent), [frozenEvent]);
 
   useEffect(() => {
-    let active = true;
-    generatePrayerShareAssets(event, globalTotal, appUrl).then((generated) => {
-      if (!active) return;
+    let cancelled = false;
+    setPreparing(true);
+    setPrepError(null);
+    setShareUrl(null);
+    setAssets(null);
+
+    const run = async () => {
+      pruneShareCache();
+      const cacheKey = `${SHARE_CACHE_PREFIX}${shareId}`;
+
+      // 1. Reuse the card cached locally for this event/day.
+      const cached = readShareCache(cacheKey);
+      if (cached) {
+        const restored = await restoreFromShareUrl(cached, frozenEvent, frozenTotal).catch(() => null);
+        if (cancelled) return;
+        if (restored) {
+          setAssets(restored);
+          setCustomCopy(restored.shareText);
+          setShareUrl(cached);
+          setPreparing(false);
+          return;
+        }
+        clearShareCache(cacheKey);
+      }
+
+      // 2. Reuse a card already stored on the server for this location/day.
+      try {
+        const head = await fetch(`/api/share/${encodeURIComponent(shareId)}`);
+        if (head.ok) {
+          const data = (await head.json()) as { ok?: boolean; url?: string };
+          if (data.ok && data.url) {
+            const absolute = new URL(data.url, window.location.origin).toString();
+            const restored = await restoreFromShareUrl(absolute, frozenEvent, frozenTotal).catch(() => null);
+            if (cancelled) return;
+            if (restored) {
+              setAssets(restored);
+              setCustomCopy(restored.shareText);
+              setShareUrl(absolute);
+              writeShareCache(cacheKey, absolute);
+              setPreparing(false);
+              return;
+            }
+          }
+        }
+      } catch {
+        // Fall through and generate a fresh card.
+      }
+
+      // 3. Generate a fresh card and upload it under the deterministic id.
+      const generated = await generatePrayerShareAssets(frozenEvent, frozenTotal, appUrl);
+      if (cancelled) return;
       setAssets(generated);
       setCustomCopy(generated.shareText);
-    });
-    return () => {
-      active = false;
+      if (!generated.blob) throw new Error('Image generation failed');
+
+      try {
+        const pngBase64 = await blobToBase64(generated.blob);
+        const res = await fetch('/api/share', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: shareId,
+            title: `M${frozenEvent.magnitude.toFixed(1)} earthquake · ${
+              frozenEvent.regionShort || frozenEvent.place
+            } — Seismoscope Global`,
+            description: generated.shareText,
+            pngBase64,
+          }),
+        });
+        if (!res.ok) throw new Error('Upload failed');
+        const data = (await res.json()) as { ok?: boolean; url?: string };
+        if (!data.ok || !data.url) throw new Error('Upload failed');
+        const absolute = new URL(data.url, window.location.origin).toString();
+        if (cancelled) return;
+        setShareUrl(absolute);
+        writeShareCache(cacheKey, absolute);
+        setPreparing(false);
+      } catch (uploadError) {
+        const isLocalPreview =
+          window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        if (!isLocalPreview) throw uploadError;
+        // Local preview has no Worker: keep the generated card for inspection.
+        setPrepError('Share link requires the deployed Worker; card preview is still available.');
+        setPreparing(false);
+      }
     };
-  }, [event, globalTotal, appUrl]);
+
+    run().catch(() => {
+      if (cancelled) return;
+      setPrepError('Could not prepare the share card.');
+      setPreparing(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [appUrl, shareId, retryNonce, frozenEvent, frozenTotal]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -44,7 +144,50 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const liveXUrl = buildXShareUrl(customCopy || assets?.shareText || '', appUrl);
+  // Modal focus management: focus the dialog on open, keep Tab inside it, and
+  // restore focus to the opener on close.
+  useEffect(() => {
+    const node = dialogRef.current;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+
+    const getFocusable = () =>
+      node
+        ? Array.from(
+            node.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), [href], textarea, input, select, [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => el.offsetParent !== null)
+        : [];
+
+    getFocusable()[0]?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const focusable = getFocusable();
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      previouslyFocused?.focus?.();
+    };
+  }, []);
+
+  const ready = !preparing && !!shareUrl && !!assets;
+  const liveXUrl =
+    ready && shareUrl
+      ? buildXShareUrl(customCopy || assets?.shareText || '', shareUrl)
+      : undefined;
 
   const handleDownloadImage = () => {
     if (!assets?.dataUrl) return;
@@ -75,7 +218,8 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
   };
 
   const handleCopyText = async () => {
-    const payload = `${customCopy || assets?.shareText || ''}\n${appUrl}`;
+    if (!shareUrl) return;
+    const payload = `${customCopy || assets?.shareText || ''}\n${shareUrl}`;
     try {
       await navigator.clipboard.writeText(payload);
       setCopiedText(true);
@@ -87,6 +231,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Share earthquake prayer tribute on X"
@@ -159,7 +304,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
               className="w-full rounded-xl bg-[#04070f] border border-slate-400/16 px-3.5 py-2.5 text-xs leading-relaxed text-slate-100 focus:outline-none focus:border-amber-300/45 resize-none"
             />
             <div className="font-mono text-[11px] text-slate-400 truncate">
-              Link included: <span className="text-slate-300">{appUrl}</span>
+              Link included: <span className="text-slate-300">{shareUrl ?? 'Preparing share card…'}</span>
             </div>
           </div>
 
@@ -195,17 +340,40 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
               </button>
             </div>
 
-            <a
-              href={liveXUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="h-9 px-4 rounded-lg bg-slate-100 hover:bg-white text-slate-950 text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap"
-            >
-              <XLogoSvg />
-              <span>Share on X</span>
-              <ExternalLink className="w-3.5 h-3.5 opacity-70" />
-            </a>
+            {ready && liveXUrl ? (
+              <a
+                href={liveXUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-9 px-4 rounded-lg bg-slate-100 hover:bg-white text-slate-950 text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap"
+              >
+                <XLogoSvg />
+                <span>Share on X</span>
+                <ExternalLink className="w-3.5 h-3.5 opacity-70" />
+              </a>
+            ) : (
+              <span
+                aria-disabled="true"
+                className="h-9 px-4 rounded-lg bg-slate-100/50 text-slate-950/60 text-xs font-semibold flex items-center gap-2 whitespace-nowrap cursor-not-allowed"
+              >
+                <XLogoSvg />
+                <span>{prepError ? 'Share unavailable' : 'Preparing card…'}</span>
+              </span>
+            )}
           </div>
+
+          {prepError && (
+            <div className="flex items-center gap-2 text-[11px] text-amber-300">
+              <span>{prepError}</span>
+              <button
+                type="button"
+                onClick={() => setRetryNonce((n) => n + 1)}
+                className="underline underline-offset-2 hover:text-amber-200 cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
 
           <p className="text-[11px] text-slate-400 leading-relaxed">
             {copyImageError
@@ -224,4 +392,135 @@ function XLogoSvg() {
       <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
     </svg>
   );
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : '');
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+const SHARE_CACHE_PREFIX = 'seismoscope_share_v1_';
+const SHARE_CACHE_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+
+function shortHash(value: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+/** Deterministic per-event, per-day share id so the same quake reuses one card. */
+function buildShareId(event: EarthquakeEvent): string {
+  const now = new Date();
+  const dateKey = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
+    now.getDate(),
+  ).padStart(2, '0')}`;
+  const location = (event.regionShort || event.place)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '')
+    .slice(0, 40);
+  return `d${dateKey}-${location || 'event'}-${shortHash(`${event.id}:${dateKey}`)}`;
+}
+
+/** Drops cached share entries older than a few days. */
+function pruneShareCache(): void {
+  try {
+    const now = Date.now();
+    const stale: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (!key || !key.startsWith(SHARE_CACHE_PREFIX)) continue;
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(key) || '{}') as { at?: unknown };
+        if (typeof parsed.at !== 'number' || now - parsed.at > SHARE_CACHE_MAX_AGE_MS) {
+          stale.push(key);
+        }
+      } catch {
+        stale.push(key);
+      }
+    }
+    stale.forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+function readShareCache(key: string): string | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { url?: unknown };
+    return typeof parsed.url === 'string' ? parsed.url : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeShareCache(key: string, url: string): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify({ url, at: Date.now() }));
+  } catch {
+    // Ignore quota / private-mode failures.
+  }
+}
+
+function clearShareCache(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore.
+  }
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function buildShareFileName(event: EarthquakeEvent): string {
+  const slug = (event.regionShort || 'earthquake')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '')
+    .slice(0, 32);
+  return `seismoscope-prayer-m${event.magnitude.toFixed(1)}-${slug || 'vigil'}.png`;
+}
+
+/** Rebuilds the modal's preview assets from the stored share PNG. */
+async function restoreFromShareUrl(
+  url: string,
+  event: EarthquakeEvent,
+  globalTotal: number,
+): Promise<PrayerShareAssets> {
+  const match = url.match(/\/s\/([^/?#]+)/);
+  if (!match) throw new Error('Invalid share URL');
+  const imageUrl = new URL(`/og/${match[1]}.png`, window.location.origin).toString();
+  const res = await fetch(imageUrl);
+  if (!res.ok) throw new Error('Share image missing');
+  const blob = await res.blob();
+  const dataUrl = await blobToDataUrl(blob);
+  const shareText = buildPrayerShareCopy(event, globalTotal);
+  return {
+    dataUrl,
+    blob,
+    shareText,
+    shareUrl: url,
+    xIntentUrl: buildXShareUrl(shareText, url),
+    fileName: buildShareFileName(event),
+  };
 }

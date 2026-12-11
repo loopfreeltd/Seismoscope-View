@@ -10,14 +10,26 @@
       name="description"
       content="Real-time global earthquake monitoring command center with an 8K real-satellite 3D Earth globe, live USGS seismic feeds, regional station telemetry arcs, and Canvas 2D waveform and spectrogram analysis."
     />
+    <link rel="canonical" href="https://seismoscope.live/" />
     <meta property="og:title" content="Seismoscope Global — Real-Time Earthquake Monitoring" />
     <meta
       property="og:description"
       content="Real-time global earthquake monitoring command center with 8K 3D Earth visualization, USGS telemetry, live waveform analysis, and global seismic vigil."
     />
-    <meta property="og:image" content="/seismoscope-logo.png" />
+    <meta property="og:url" content="https://seismoscope.live/" />
+    <meta property="og:image" content="https://seismoscope.live/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Seismoscope Global logo — real-time earthquake monitoring" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Seismoscope Global — Real-Time Earthquake Monitoring" />
+    <meta
+      name="twitter:description"
+      content="Real-time global earthquake monitoring command center with 8K 3D Earth visualization, USGS telemetry, live waveform analysis, and global seismic vigil."
+    />
+    <meta name="twitter:image" content="https://seismoscope.live/og-image.png" />
+    <meta name="twitter:image:alt" content="Seismoscope Global logo — real-time earthquake monitoring" />
     <!-- Fonts are self-hosted (see src/fonts.css); no render-blocking third-party stylesheets. -->
     <style>
       #boot-loader {
@@ -40,6 +52,36 @@
     <div id="root">
       <!-- Shown before the JS bundle loads/executes; removed when React mounts. -->
       <div id="boot-loader"><span>LOADING SEISMOSCOPE…</span></div>
+      <script>
+        // Boot diagnostics: if the module script never starts or throws before
+        // React mounts, surface the reason on the loading screen.
+        (function () {
+          function showError(message) {
+            var el = document.getElementById('boot-loader');
+            if (!el) return;
+            el.innerHTML =
+              '<span style="color:#f87171;max-width:90vw;text-align:center;line-height:1.6">LOAD FAILED: ' +
+              String(message).slice(0, 300) +
+              '</span>';
+          }
+          window.addEventListener(
+            'error',
+            function (event) {
+              if (event && event.message) showError(event.message);
+            },
+            true,
+          );
+          window.addEventListener('unhandledrejection', function (event) {
+            var reason = event && event.reason;
+            showError((reason && (reason.message || reason)) || 'unhandled rejection');
+          });
+          window.setTimeout(function () {
+            if (!window.__appBooted) {
+              showError('Script never started (network or cache). Try a hard refresh.');
+            }
+          }, 10000);
+        })();
+      </script>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

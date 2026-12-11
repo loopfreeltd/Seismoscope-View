@@ -7,7 +7,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/s/*", "/og/*"]
   },
   "routes": [
     {
@@ -24,6 +24,20 @@
       // Created in Cloudflare account 2dab28d7e81e2617025a0404f17de094
       "binding": "CANDLES_KV",
       "id": "afb8b2bd1bec449a9584613ecb7ac270"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "CANDLE_COUNTER",
+        "class_name": "CandleCounter"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["CandleCounter"]
     }
   ]
 }

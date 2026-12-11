@@ -206,8 +206,11 @@ export async function fetchUsgsFeed(feed: FeedTimeframe, signal?: AbortSignal): 
     if (!timedOut && err instanceof DOMException && err.name === 'AbortError') {
       throw err;
     }
+    // Keep the snapshot consistent with the selected window (1H / 24H / 7D / 30D).
+    const windowMs = FEED_METADATA[feed].windowHours * 3_600_000;
+    const cutoffMs = Date.now() - windowMs;
     return {
-      events: buildFallbackSnapshot(),
+      events: buildFallbackSnapshot().filter((event) => event.time >= cutoffMs),
       fetchedAt: Date.now(),
       source: 'snapshot-fallback',
       feedTitle: `${FEED_METADATA[feed].label} (Offline Snapshot)`,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { EarthquakeEvent, StationLink } from '../types/seismic';
@@ -70,7 +70,9 @@ function detectSoftwareWebGL(): boolean {
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
   } catch {
-    return false;
+    // If probing itself fails, treat the device as unable to run the hardware
+    // path rather than pretending WebGL works and crashing the whole app.
+    return true;
   }
 }
 
@@ -131,6 +133,8 @@ function createHairlinePulseMaterial(color: THREE.Color, intensity: number): THR
         if (alpha < 0.004) discard;
         vec3 col = mix(uColor, vec3(1.0), coreLine * 0.3);
         gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
     transparent: true,
@@ -161,6 +165,8 @@ export function EarthGlobe({
     y: number;
   } | null>(null);
   const [contextLost, setContextLost] = useState(false);
+  const [contextTimeout, setContextTimeout] = useState(false);
+  const [renderError, setRenderError] = useState(false);
   // Defer the heavy WebGL scene build to an idle slot so the first paint and
   // menu clicks are never blocked by globe initialization.
   const [sceneReady, setSceneReady] = useState(false);
@@ -230,14 +236,23 @@ export function EarthGlobe({
     // Start facing Asia/Pacific (Japan, China, India, SE Asia)
     latLonToVec3(26, 98, isCompactRef.current ? 2.85 : 2.92, camera.position);
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      alpha: true,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      // No WebGL available: render a static fallback instead of crashing the app.
+      setRenderError(true);
+      return;
+    }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.14;
+    // Tuned for the unified ACES + sRGB pipeline so the night globe keeps the
+    // deep, dark command-center mood it had before the color pipeline fix.
+    renderer.toneMappingExposure = 0.65;
     // Render at native HiDPI/Retina resolution on desktop; cap mobile at 2x to
     // keep GPU memory and fragment work within phone budgets.
     renderer.setPixelRatio(
@@ -417,6 +432,8 @@ export function EarthGlobe({
 
           vec3 finalColor = mix(nightFinal, dayNightFinal, uModeMix);
           gl_FragColor = vec4(finalColor, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
     });
@@ -469,6 +486,8 @@ export function EarthGlobe({
           vec3 col = mix(nightCol, dayCol, uModeMix);
           float alpha = mix(nightAlpha, dayAlpha, uModeMix);
           gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
       transparent: true,
@@ -523,6 +542,8 @@ export function EarthGlobe({
           vec3 col = mix(nightCol, dayCol, uModeMix);
           float alpha = mix(nightAlpha, dayAlpha, uModeMix);
           gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
       transparent: true,
@@ -564,7 +585,7 @@ export function EarthGlobe({
         },
         undefined,
         () => {
-          // Silently retain procedural fallback texture if asset is unavailable
+          console.warn('[EarthGlobe] texture failed to load:', url);
         },
       );
     };
@@ -738,6 +759,18 @@ export function EarthGlobe({
 
     // Raycasting for epicenter hover & click + manual drag/zoom detection
     const raycaster = new THREE.Raycaster();
+
+    // Reject picks that land on the far side of the globe (hidden behind it).
+    const pickFrontEvent = (hits: THREE.Intersection[]): EarthquakeEvent | undefined => {
+      const camDir = camera.position.clone().normalize();
+      for (const hit of hits) {
+        const facing = hit.point.clone().normalize().dot(camDir);
+        if (facing <= 0.05) continue;
+        const eq = hit.object.userData.event as EarthquakeEvent | undefined;
+        if (eq) return eq;
+      }
+      return undefined;
+    };
     raycaster.layers.set(1);
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
@@ -767,11 +800,9 @@ export function EarthGlobe({
       getCanvasPointer(e.clientX, e.clientY);
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(bundle.hitMeshes, false);
-      if (hits.length > 0) {
-        const eq = hits[0].object.userData.event as EarthquakeEvent | undefined;
-        if (eq) {
-          onSelectRef.current(eq);
-        }
+      const eq = pickFrontEvent(hits);
+      if (eq) {
+        onSelectRef.current(eq);
       }
     };
 
@@ -794,17 +825,15 @@ export function EarthGlobe({
       const rect = getCanvasPointer(e.clientX, e.clientY);
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(bundle.hitMeshes, false);
-      if (hits.length > 0) {
-        const eq = hits[0].object.userData.event as EarthquakeEvent | undefined;
-        if (eq) {
-          renderer.domElement.style.cursor = 'pointer';
-          setHoveredInfo({
-            event: eq,
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top,
-          });
-          return;
-        }
+      const eq = pickFrontEvent(hits);
+      if (eq) {
+        renderer.domElement.style.cursor = 'pointer';
+        setHoveredInfo({
+          event: eq,
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+        });
+        return;
       }
       renderer.domElement.style.cursor = 'grab';
       setHoveredInfo(null);
@@ -828,15 +857,6 @@ export function EarthGlobe({
     renderer.domElement.addEventListener('pointerleave', onPointerLeave);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
 
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-      setContextLost(true);
-    };
-    const onContextRestored = () => {
-      setContextLost(false);
-    };
-    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
-    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -850,15 +870,26 @@ export function EarthGlobe({
     resizeObserver.observe(container);
 
     // Animation loop with software-WebGL fence pacing
-    const clock = new THREE.Clock();
+    const timer = new THREE.Timer();
     let frameId = 0;
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
       const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
+      let attempts = 0;
       const poll = () => {
-        if (disposed) return;
+        if (disposed) {
+          if (sync) gl.deleteSync(sync);
+          return;
+        }
+        attempts += 1;
+        // Bounded wait: a driver that never signals must not wake us at 200Hz.
+        if (attempts > 200) {
+          if (sync) gl.deleteSync(sync);
+          frameId = window.setTimeout(cb, 80);
+          return;
+        }
         const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
         if (state === gl.UNSIGNALED) {
           frameId = window.setTimeout(poll, 5);
@@ -878,8 +909,9 @@ export function EarthGlobe({
         frameId = window.setTimeout(tick, 250);
         return;
       }
-      const delta = Math.min(clock.getDelta(), 0.1);
-      const elapsed = clock.getElapsedTime();
+      timer.update();
+      const delta = Math.min(timer.getDelta(), 0.1);
+      const elapsed = timer.getElapsed();
 
       // Smoothly transition between Night Orbital (0) and Real Day-Night Terminator (1)
       const targetMix = earthModeRef.current === 'day-night' ? 1.0 : 0.0;
@@ -947,10 +979,30 @@ export function EarthGlobe({
 
     tick();
 
+    // Pause the render loop while the GPU context is lost, and give the browser
+    // a bounded window to restore it before offering a full reload.
+    let contextTimer = 0;
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setContextLost(true);
+      cancelAnimationFrame(frameId);
+      window.clearTimeout(frameId);
+      contextTimer = window.setTimeout(() => setContextTimeout(true), 8000);
+    };
+    const onContextRestored = () => {
+      setContextLost(false);
+      setContextTimeout(false);
+      window.clearTimeout(contextTimer);
+      frameId = requestAnimationFrame(tick);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+
     return () => {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      window.clearTimeout(contextTimer);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlStart);
       controls.dispose();
@@ -984,11 +1036,23 @@ export function EarthGlobe({
     }
   }, [showGrid, sceneReady]);
 
+  // Content signature: identity churn from polling or the scrubber without any
+  // content change must not rebuild the whole marker layer.
+  const markerSignature = useMemo(() => {
+    const ids = events.slice(0, 180).map((ev) => `${ev.id}:${ev.magnitude}:${ev.time}`);
+    const stations = stationLinks.map((link) => link.station.id).join(',');
+    return `${selectedEvent?.id ?? ''}|${stations}|${ids.join(',')}`;
+  }, [events, selectedEvent, stationLinks]);
+
   // Update dynamic seismic epicenter markers (Ultra-thin single-ring slow pulse) & station telemetry arcs
   useEffect(() => {
     const bundle = sceneBundleRef.current;
     if (!bundle) return;
 
+    let debounceTimer = 0;
+    let cancelBuild: (() => void) | undefined;
+
+    const runBuild = () => {
     disposeObject3D(bundle.epicenterGroup);
     bundle.epicenterGroup.clear();
     disposeObject3D(bundle.arcsGroup);
@@ -1004,6 +1068,19 @@ export function EarthGlobe({
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
     const renderedEvents = events.slice(0, 180);
+
+    // Core dots and halos are batched into two InstancedMeshes (2 draw calls
+    // instead of up to 360); pulses stay per-event because each animates its
+    // own shader uniforms.
+    type MarkerInstance = {
+      position: THREE.Vector3;
+      quaternion: THREE.Quaternion;
+      scale: number;
+      color: number;
+      opacity: number;
+    };
+    const coreInstances: MarkerInstance[] = [];
+    const haloInstances: MarkerInstance[] = [];
 
     // Build epicenter markers in small batches so a feed update never blocks
     // the main thread long enough to freeze taps/clicks on the menus.
@@ -1040,32 +1117,22 @@ export function EarthGlobe({
               ? 0.0052
               : 0.0038;
 
-      const coreMat = new THREE.MeshBasicMaterial({
-        color: isSelected || isMajor ? 0xffffff : color,
-        transparent: true,
+      coreInstances.push({
+        position: _tempPos.clone(),
+        quaternion: _tempQuat.clone(),
+        scale: baseSize,
+        color: isSelected || isMajor ? 0xffffff : color.getHex(),
         opacity: isSelected || isMajor ? 0.98 : 0.92,
-        side: THREE.DoubleSide,
-        depthWrite: false,
       });
-      const coreMesh = new THREE.Mesh(coreDotGeo, coreMat);
-      coreMesh.scale.set(baseSize, baseSize, 1);
-      coreMesh.renderOrder = 5;
-      markerGroup.add(coreMesh);
 
       // Tight subtle epicenter bloom dot
-      const haloMat = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
+      haloInstances.push({
+        position: _tempPos.clone().addScaledVector(_tempNormal, 0.0004),
+        quaternion: _tempQuat.clone(),
+        scale: baseSize * 2.15,
+        color: color.getHex(),
         opacity: isSelected ? 0.55 : 0.34,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        depthWrite: false,
       });
-      const haloMesh = new THREE.Mesh(coreDotGeo, haloMat);
-      haloMesh.scale.set(baseSize * 2.15, baseSize * 2.15, 1);
-      haloMesh.position.z = 0.0004;
-      haloMesh.renderOrder = 4;
-      markerGroup.add(haloMesh);
 
       // ULTRA-THIN SINGLE-RING SLOW PULSE (constant ~1.2px hairline at any scale/zoom, reduces overlap)
       const maxPulseRadius = isSelected
@@ -1119,6 +1186,8 @@ export function EarthGlobe({
               float fade = pow(1.0 - vUv.y, 1.9);
               vec3 c = mix(uColor, vec3(1.0), pow(1.0 - vUv.y, 3.0) * 0.65);
               gl_FragColor = vec4(c, fade * 0.78);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
             }
           `,
           transparent: true,
@@ -1188,6 +1257,53 @@ export function EarthGlobe({
         batchTimer = window.setTimeout(buildMarkerBatch, 0);
         return;
       }
+
+      // Finalize batched marker instances: two draw calls for all cores/halos.
+      const buildInstanced = (
+        items: MarkerInstance[],
+        material: THREE.MeshBasicMaterial,
+        renderOrder: number,
+      ) => {
+        const mesh = new THREE.InstancedMesh(coreDotGeo, material, items.length);
+        const matrix = new THREE.Matrix4();
+        const scaleVec = new THREE.Vector3();
+        const tmpColor = new THREE.Color();
+        items.forEach((item, index) => {
+          scaleVec.set(item.scale, item.scale, 1);
+          matrix.compose(item.position, item.quaternion, scaleVec);
+          mesh.setMatrixAt(index, matrix);
+          tmpColor.setHex(item.color).multiplyScalar(item.opacity);
+          mesh.setColorAt(index, tmpColor);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.renderOrder = renderOrder;
+        return mesh;
+      };
+
+      bundle.epicenterGroup.add(
+        buildInstanced(
+          coreInstances,
+          new THREE.MeshBasicMaterial({
+            transparent: true,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+          5,
+        ),
+      );
+      bundle.epicenterGroup.add(
+        buildInstanced(
+          haloInstances,
+          new THREE.MeshBasicMaterial({
+            transparent: true,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          }),
+          4,
+        ),
+      );
 
       // Luminous great-circle arcs connecting regional FDSN stations to selected epicenter
       if (selectedEvent && stationLinks.length > 0) {
@@ -1260,7 +1376,18 @@ export function EarthGlobe({
       cancelled = true;
       window.clearTimeout(batchTimer);
     };
-  }, [events, selectedEvent, stationLinks, sceneReady]);
+    };
+
+    // Small debounce smooths rapid scrubber/replay updates into one rebuild.
+    debounceTimer = window.setTimeout(() => {
+      cancelBuild = runBuild();
+    }, 120);
+
+    return () => {
+      window.clearTimeout(debounceTimer);
+      cancelBuild?.();
+    };
+  }, [markerSignature, sceneReady]);
 
   useEffect(() => {
     if (focusNonce === 0) return;
@@ -1295,8 +1422,23 @@ export function EarthGlobe({
       />
 
       {contextLost && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#04070d]/90 text-slate-300 text-sm">
-          Restoring 3D globe rendering context...
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#04070d]/90 text-slate-300 text-sm">
+          <span>Restoring 3D globe rendering context...</span>
+          {contextTimeout && (
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-3.5 py-1.5 rounded-md border border-slate-400/25 text-xs hover:bg-white/10 cursor-pointer"
+            >
+              Reload page
+            </button>
+          )}
+        </div>
+      )}
+
+      {renderError && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#04070d] px-6 text-center text-slate-400 text-xs">
+          3D globe is unavailable on this device. Seismic data below is still live.
         </div>
       )}
 
