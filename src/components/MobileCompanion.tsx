@@ -88,9 +88,17 @@ export function MobileCompanion({
 
               {/* Subtle top floating telemetry strip + Night / Day-Night toggle */}
               <div className="pointer-events-none absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold tracking-tight text-slate-100">
-                  Seismoscope
-                </span>
+                <div className="flex items-center gap-2">
+                  <img
+                    src="/logo.jpg"
+                    alt="Seismoscope logo"
+                    referrerPolicy="no-referrer"
+                    className="w-6 h-6 rounded-md border border-amber-200/30 object-cover shrink-0 shadow-[0_0_10px_rgba(34,211,238,0.2)]"
+                  />
+                  <span className="text-sm font-semibold tracking-tight text-slate-100">
+                    Seismoscope
+                  </span>
+                </div>
                 <div className="pointer-events-auto flex items-center gap-1.5">
                   <button
                     type="button"

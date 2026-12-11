@@ -418,9 +418,17 @@ export default function App() {
                 <div className="pointer-events-auto flex flex-col gap-2.5 max-w-[540px]">
                   {/* Clean Command Brand + Feed Selector */}
                   <div className="flex items-center gap-3 flex-wrap">
-                    <h1 className="text-[15px] font-semibold tracking-tight text-slate-100 whitespace-nowrap shrink-0">
-                      Seismoscope
-                    </h1>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <img
+                        src="/logo.jpg"
+                        alt="Seismoscope logo"
+                        referrerPolicy="no-referrer"
+                        className="w-7 h-7 rounded-lg border border-amber-200/30 object-cover shrink-0 shadow-[0_0_12px_rgba(34,211,238,0.18)]"
+                      />
+                      <h1 className="text-[15px] font-semibold tracking-tight text-slate-100 whitespace-nowrap shrink-0">
+                        Seismoscope
+                      </h1>
+                    </div>
                     <span className="text-slate-600" aria-hidden="true">/</span>
                     <div className="flex items-center gap-1 p-0.5 rounded-lg cmd-tile">
                       {TIMEFRAMES.map((tf) => {
