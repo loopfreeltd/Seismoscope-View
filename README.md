@@ -1,13 +1,7 @@
-<p align="center">
-  <img src="docs/images/logo.jpg" alt="Seismoscope Global Logo — inspired by Zhang Heng's Houfeng Didongyi (132 AD)" width="132" />
-</p>
+# Seismoscope Global <img src="docs/images/logo.jpg" alt="Seismoscope Global Logo — inspired by Zhang Heng's Houfeng Didongyi (132 AD)" width="42" align="absmiddle" />
 
-<h1 align="center">Seismoscope Global</h1>
-
-<p align="center">
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-cyan.svg" alt="License: MIT" /></a>
-  <a href="./wrangler.jsonc"><img src="https://img.shields.io/badge/Cloudflare-Workers%20%2B%20KV-F38020.svg" alt="Deploy: Cloudflare Workers" /></a>
-</p>
+[![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](./LICENSE)
+[![Deploy: Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20KV-F38020.svg)](./wrangler.jsonc)
 
 **Seismoscope Global** is a real-time 3D global earthquake monitoring command center and seismic solidarity platform. Its emblem pays homage to the *Houfeng Didongyi* (132 AD), the world's earliest known seismoscope invented by ancient Chinese astronomer and polymath Zhang Heng. Built with React, Three.js, Canvas 2D, and Cloudflare Workers, it pairs scientific-grade USGS seismic telemetry with a quiet, human-centered vigil when major earthquakes strike.
 

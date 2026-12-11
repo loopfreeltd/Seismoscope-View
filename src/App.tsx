@@ -423,7 +423,7 @@ export default function App() {
                         src="/logo.jpg"
                         alt="Seismoscope logo"
                         referrerPolicy="no-referrer"
-                        className="w-7 h-7 rounded-lg border border-amber-200/30 object-cover shrink-0 shadow-[0_0_12px_rgba(34,211,238,0.18)]"
+                        className="w-7 h-7 rounded-lg bg-white border border-white/25 object-cover shrink-0"
                       />
                       <h1 className="text-[15px] font-semibold tracking-tight text-slate-100 whitespace-nowrap shrink-0">
                         Seismoscope

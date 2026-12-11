@@ -93,7 +93,7 @@ export function MobileCompanion({
                     src="/logo.jpg"
                     alt="Seismoscope logo"
                     referrerPolicy="no-referrer"
-                    className="w-6 h-6 rounded-md border border-amber-200/30 object-cover shrink-0 shadow-[0_0_10px_rgba(34,211,238,0.2)]"
+                    className="w-6 h-6 rounded-md bg-white border border-white/25 object-cover shrink-0"
                   />
                   <span className="text-sm font-semibold tracking-tight text-slate-100">
                     Seismoscope
