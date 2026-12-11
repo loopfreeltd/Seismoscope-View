@@ -29,6 +29,7 @@ import {
   SEVERITY_PALETTE,
 } from './utils/seismicPhysics';
 import { EarthGlobe, type EarthRenderMode } from './components/EarthGlobe';
+import { useMediaQuery } from './hooks/useMediaQuery';
 import { TimeScrubber } from './components/TimeScrubber';
 import { EventFeedPanel, type MinMagFilter } from './components/EventFeedPanel';
 import { BottomSeismograph } from './components/BottomSeismograph';
@@ -43,6 +44,10 @@ const MAJOR_PATROL_DWELL_MS = 30_000;
 
 export default function App() {
   const [timeframe, setTimeframe] = useState<FeedTimeframe>('all_day');
+  // Mount only the globe for the viewport that is actually visible (each globe
+  // owns a WebGL context + full texture set; mounting both can crash mobile).
+  const isDesktop = useMediaQuery('(min-width: 768px)');
+
   const [events, setEvents] = useState<EarthquakeEvent[]>([]);
   const [todayEvents, setTodayEvents] = useState<EarthquakeEvent[]>([]);
   const [source, setSource] = useState<'usgs-live' | 'snapshot-fallback'>('usgs-live');
@@ -375,19 +380,21 @@ export default function App() {
       <div className="hidden md:block relative w-full h-full">
         {/* Full-bleed 3D Real Satellite Earth Globe (Centerpiece) */}
         <div className="absolute inset-0 z-0">
-          <EarthGlobe
-            events={filteredEvents}
-            selectedEvent={selectedEvent}
-            stationLinks={stationLinks}
-            onSelectEvent={handleSelectEvent}
-            onUserInteract={handleUserGlobeInteract}
-            autoRotate={autoRotate && !isPatrolActive}
-            cameraMode={cameraMode}
-            earthMode={earthMode}
-            focusNonce={focusNonce}
-            resetNonce={resetNonce}
-            showGrid={showGrid}
-          />
+          {isDesktop && (
+            <EarthGlobe
+              events={filteredEvents}
+              selectedEvent={selectedEvent}
+              stationLinks={stationLinks}
+              onSelectEvent={handleSelectEvent}
+              onUserInteract={handleUserGlobeInteract}
+              autoRotate={autoRotate && !isPatrolActive}
+              cameraMode={cameraMode}
+              earthMode={earthMode}
+              focusNonce={focusNonce}
+              resetNonce={resetNonce}
+              showGrid={showGrid}
+            />
+          )}
         </div>
 
         {/* HUD Overlay Grid — pointer-events-none container so central globe remains 100% interactive */}

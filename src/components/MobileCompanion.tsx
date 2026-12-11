@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Activity, AlertTriangle, Globe, List, Moon, Radio, Sun } from 'lucide-react';
 import type { EarthquakeEvent, StationLink } from '../types/seismic';
 import { EarthGlobe, type EarthRenderMode } from './EarthGlobe';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { WaveformAnalysisPanel } from './WaveformAnalysisPanel';
 import { PrayerVigilBar } from './PrayerVigilBar';
 import type { CandleStatus } from '../services/candleService';
@@ -54,6 +55,9 @@ export function MobileCompanion({
   onOpenShare,
 }: MobileCompanionProps) {
   const [activeTab, setActiveTab] = useState<MobileTab>('globe');
+  // Only mount the compact globe while the mobile layout is actually visible;
+  // the desktop globe has its own WebGL context and texture set.
+  const isMobileViewport = useMediaQuery('(max-width: 767px)');
 
   const majorAlert = events.find((e) => e.magnitude >= 5.0 || e.tsunami) ?? null;
 
@@ -68,23 +72,31 @@ export function MobileCompanion({
     <div className="md:hidden relative w-full h-full flex flex-col bg-[#03050a] text-slate-100 overflow-hidden">
       {/* Main content region above thumb bar */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {activeTab === 'globe' && (
-          <>
-            {/* Upper 45%: Compact 3D Globe */}
-            <div className="relative h-[45%] shrink-0 w-full border-b border-slate-400/12">
-              <EarthGlobe
-                events={events}
-                selectedEvent={selectedEvent}
-                stationLinks={stationLinks}
-                onSelectEvent={onSelectEvent}
-                onUserInteract={onUserInteract}
-                autoRotate={autoRotate}
-                cameraMode="global"
-                earthMode={earthMode}
-                focusNonce={focusNonce}
-                resetNonce={resetNonce}
-                isCompact={true}
-              />
+        {/* Upper 45%: Compact 3D Globe — kept mounted while switching tabs.
+            Re-creating the WebGL context on every switch freezes mobile browsers,
+            so this node only hides (and its render loop pauses) on other tabs. */}
+        <div
+          className={
+            activeTab === 'globe'
+              ? 'relative h-[45%] shrink-0 w-full border-b border-slate-400/12'
+              : 'hidden'
+          }
+        >
+              {isMobileViewport && (
+                <EarthGlobe
+                  events={events}
+                  selectedEvent={selectedEvent}
+                  stationLinks={stationLinks}
+                  onSelectEvent={onSelectEvent}
+                  onUserInteract={onUserInteract}
+                  autoRotate={autoRotate}
+                  cameraMode="global"
+                  earthMode={earthMode}
+                  focusNonce={focusNonce}
+                  resetNonce={resetNonce}
+                  isCompact={true}
+                />
+              )}
 
               {/* Subtle top floating telemetry strip + Night / Day-Night toggle */}
               <div className="pointer-events-none absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
@@ -108,8 +120,10 @@ export function MobileCompanion({
                   )}
                 </div>
               </div>
-            </div>
+        </div>
 
+        {activeTab === 'globe' && (
+          <>
             {/* Lower 55%: Alert banner + Glassmorphic recent events stack */}
             <div className="flex-1 min-h-0 overflow-y-auto cmd-scroll px-3.5 py-3 space-y-2.5">
               {majorAlert && (

@@ -9,12 +9,21 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  "routes": [
+    {
+      "pattern": "seismoscope.live",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.seismoscope.live",
+      "custom_domain": true
+    }
+  ],
   "kv_namespaces": [
     {
-      // Create with: npx wrangler kv namespace create CANDLES_KV
-      // Then replace the id below (or bind CANDLES_KV in Cloudflare Dashboard)
+      // Created in Cloudflare account 2dab28d7e81e2617025a0404f17de094
       "binding": "CANDLES_KV",
-      "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+      "id": "afb8b2bd1bec449a9584613ecb7ac270"
     }
   ]
 }

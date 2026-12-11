@@ -161,6 +161,9 @@ export function EarthGlobe({
     y: number;
   } | null>(null);
   const [contextLost, setContextLost] = useState(false);
+  // Defer the heavy WebGL scene build to an idle slot so the first paint and
+  // menu clicks are never blocked by globe initialization.
+  const [sceneReady, setSceneReady] = useState(false);
 
   const onSelectRef = useRef(onSelectEvent);
   onSelectRef.current = onSelectEvent;
@@ -194,8 +197,21 @@ export function EarthGlobe({
     isSoftwareGl: boolean;
   } | null>(null);
 
+  // Kick off the heavy scene setup in an idle slot so the initial render and
+  // user input stay responsive while data is still loading.
+  useEffect(() => {
+    const start = () => setSceneReady(true);
+    if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(start, { timeout: 500 });
+      return () => window.cancelIdleCallback(idleId);
+    }
+    const timeoutId = window.setTimeout(start, 80);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
+
   // One-time WebGL + Real NASA 2K/4K Satellite Earth setup
   useEffect(() => {
+    if (!sceneReady) return;
     const container = containerRef.current;
     if (!container) return;
 
@@ -222,8 +238,11 @@ export function EarthGlobe({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.14;
-    // Render at full native HiDPI/Retina resolution for razor-sharp 8K Earth detail
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 3));
+    // Render at native HiDPI/Retina resolution on desktop; cap mobile at 2x to
+    // keep GPU memory and fragment work within phone budgets.
+    renderer.setPixelRatio(
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isCompactRef.current ? 2 : 3),
+    );
     renderer.setSize(width, height);
     renderer.setClearColor(0x000000, 0);
 
@@ -231,7 +250,9 @@ export function EarthGlobe({
     container.appendChild(renderer.domElement);
 
     const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
-    const supports8k = renderer.capabilities.maxTextureSize >= 8192;
+    // 4K textures only on desktop GPUs; compact/mobile views always use the 2K
+    // tier so a phone never has to hold 4096x2048 RGB(A) textures plus mipmaps.
+    const supportsHd = !isCompactRef.current && renderer.capabilities.maxTextureSize >= 8192;
 
     // Controls
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -512,7 +533,8 @@ export function EarthGlobe({
     outerAtmoMesh.renderOrder = 2;
     earthGroup.add(outerAtmoMesh);
 
-    // Load locally bundled real NASA 8K/4K satellite textures asynchronously (zero CORS / zero 404)
+    // Load locally bundled NASA satellite textures as WebP asynchronously (zero CORS / zero 404).
+    // 4K tier for high-resolution GPUs, 2K tier otherwise; WebP keeps the payload ~8x smaller than 8K JPEG.
     const loader = new THREE.TextureLoader();
     let disposed = false;
 
@@ -546,8 +568,8 @@ export function EarthGlobe({
       );
     };
 
-    const dayUrl = supports8k ? '/textures/earth/earth_day_8k.jpg' : '/textures/earth/earth_day.jpg';
-    const nightUrl = supports8k ? '/textures/earth/earth_night_8k.jpg' : '/textures/earth/earth_night.jpg';
+    const dayUrl = supportsHd ? '/textures/earth/earth_day_4k.webp' : '/textures/earth/earth_day.webp';
+    const nightUrl = supportsHd ? '/textures/earth/earth_night_4k.webp' : '/textures/earth/earth_night.webp';
 
     loadLocalSatTex(dayUrl, true, (tex) => {
       earthShaderMat.uniforms.uDayMap.value = tex;
@@ -555,11 +577,11 @@ export function EarthGlobe({
     loadLocalSatTex(nightUrl, true, (tex) => {
       earthShaderMat.uniforms.uNightMap.value = tex;
     });
-    loadLocalSatTex('/textures/earth/earth_normal.jpg', false, (tex) => {
+    loadLocalSatTex('/textures/earth/earth_normal.webp', false, (tex) => {
       earthShaderMat.uniforms.uNormalMap.value = tex;
       earthShaderMat.uniforms.uHasNormalMap.value = 1.0;
     });
-    loadLocalSatTex('/textures/earth/earth_specular.jpg', false, (tex) => {
+    loadLocalSatTex('/textures/earth/earth_specular.webp', false, (tex) => {
       earthShaderMat.uniforms.uSpecularMap.value = tex;
       earthShaderMat.uniforms.uHasSpecularMap.value = 1.0;
     });
@@ -849,6 +871,12 @@ export function EarthGlobe({
 
     const tick = () => {
       if (disposed) return;
+      // Skip all GPU work while the canvas is hidden (another mobile tab is
+      // active, or the page is backgrounded); resume with a cheap timeout.
+      if (document.hidden || container.clientWidth === 0 || container.clientHeight === 0) {
+        frameId = window.setTimeout(tick, 250);
+        return;
+      }
       const delta = Math.min(clock.getDelta(), 0.1);
       const elapsed = clock.getElapsedTime();
 
@@ -940,9 +968,12 @@ export function EarthGlobe({
       loadedSatelliteTextures.forEach((t) => t.dispose());
       disposeObject3D(scene);
       renderer.dispose();
+      // Release the GPU context immediately instead of waiting for GC; repeated
+      // mount/unmount cycles otherwise exhaust the browser's WebGL context pool.
+      renderer.forceContextLoss();
       sceneBundleRef.current = null;
     };
-  }, []);
+  }, [sceneReady]);
 
   // Toggle optional coordinate grid overlay
   useEffect(() => {
@@ -950,7 +981,7 @@ export function EarthGlobe({
     if (bundle) {
       bundle.graticuleGroup.visible = showGrid;
     }
-  }, [showGrid]);
+  }, [showGrid, sceneReady]);
 
   // Update dynamic seismic epicenter markers (Ultra-thin single-ring slow pulse) & station telemetry arcs
   useEffect(() => {
@@ -973,8 +1004,18 @@ export function EarthGlobe({
 
     const renderedEvents = events.slice(0, 180);
 
-    for (const eq of renderedEvents) {
-      const palette = SEVERITY_PALETTE[eq.severity];
+    // Build epicenter markers in small batches so a feed update never blocks
+    // the main thread long enough to freeze taps/clicks on the menus.
+    let markerIndex = 0;
+    let batchTimer = 0;
+    let cancelled = false;
+
+    const buildMarkerBatch = () => {
+      if (cancelled) return;
+      const end = Math.min(markerIndex + 30, renderedEvents.length);
+      while (markerIndex < end) {
+        const eq = renderedEvents[markerIndex++];
+        const palette = SEVERITY_PALETTE[eq.severity];
       const isSelected = selectedEvent?.id === eq.id;
       const isMajor = eq.magnitude >= 5.8;
       const color = new THREE.Color(palette.hex);
@@ -1139,11 +1180,16 @@ export function EarthGlobe({
       markerGroup.add(hitMesh);
       bundle.hitMeshes.push(hitMesh);
 
-      bundle.epicenterGroup.add(markerGroup);
-    }
+        bundle.epicenterGroup.add(markerGroup);
+      }
 
-    // Luminous great-circle arcs connecting regional FDSN stations to selected epicenter
-    if (selectedEvent && stationLinks.length > 0) {
+      if (markerIndex < renderedEvents.length) {
+        batchTimer = window.setTimeout(buildMarkerBatch, 0);
+        return;
+      }
+
+      // Luminous great-circle arcs connecting regional FDSN stations to selected epicenter
+      if (selectedEvent && stationLinks.length > 0) {
       const palette = SEVERITY_PALETTE[selectedEvent.severity];
       const arcColor = new THREE.Color(palette.hex);
       const pulseGeo = new THREE.SphereGeometry(0.0065, 8, 8);
@@ -1205,7 +1251,15 @@ export function EarthGlobe({
         bundle.arcsGroup.add(stRing);
       });
     }
-  }, [events, selectedEvent, stationLinks]);
+    };
+
+    buildMarkerBatch();
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(batchTimer);
+    };
+  }, [events, selectedEvent, stationLinks, sceneReady]);
 
   useEffect(() => {
     if (focusNonce === 0) return;
@@ -1221,7 +1275,7 @@ export function EarthGlobe({
     latLonToVec3(targetLat, targetLon, dist, _desiredCamPos);
     bundle.flyTarget = _desiredCamPos.clone();
     bundle.flyActive = true;
-  }, [focusNonce, cameraMode, isCompact]);
+  }, [focusNonce, cameraMode, isCompact, sceneReady]);
 
   useEffect(() => {
     if (resetNonce === 0) return;
@@ -1229,7 +1283,7 @@ export function EarthGlobe({
     if (!bundle) return;
     bundle.flyTarget = latLonToVec3(26, 98, isCompact ? 2.85 : 2.92, new THREE.Vector3());
     bundle.flyActive = true;
-  }, [resetNonce, isCompact]);
+  }, [resetNonce, isCompact, sceneReady]);
 
   return (
     <div className="relative w-full h-full select-none">
