@@ -1,4 +1,4 @@
-# Seismoscope Global <img src="docs/images/logo.jpg" alt="Seismoscope Global Logo — inspired by Zhang Heng's Houfeng Didongyi (132 AD)" width="42" align="absmiddle" />
+# Seismoscope Global <img src="docs/images/seismoscope-logo.png" alt="Seismoscope Global Logo — inspired by Zhang Heng's Houfeng Didongyi (132 AD)" width="48" align="absmiddle" />
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](./LICENSE)
 [![Deploy: Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20KV-F38020.svg)](./wrangler.jsonc)
