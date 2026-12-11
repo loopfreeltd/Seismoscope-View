@@ -253,10 +253,10 @@ export function EarthGlobe({
     // Tuned for the unified ACES + sRGB pipeline so the night globe keeps the
     // deep, dark command-center mood it had before the color pipeline fix.
     renderer.toneMappingExposure = 0.65;
-    // Render at native HiDPI/Retina resolution on desktop; cap mobile at 2x to
-    // keep GPU memory and fragment work within phone budgets.
+    // Render at native HiDPI/Retina resolution. Mobile keeps a slightly lower
+    // cap than desktop to stay within phone GPU budgets while still being sharp.
     renderer.setPixelRatio(
-      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isCompactRef.current ? 2 : 3),
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isCompactRef.current ? 2.5 : 3),
     );
     renderer.setSize(width, height);
     renderer.setClearColor(0x000000, 0);
@@ -292,7 +292,7 @@ export function EarthGlobe({
     const initialModeMix = earthModeRef.current === 'day-night' ? 1.0 : 0.0;
 
     // 1. Unified Real NASA 8K Satellite Earth Shader (Night Black Marble <-> Real Day-Night Terminator)
-    const earthGeo = new THREE.SphereGeometry(GLOBE_RADIUS, 96, 64);
+    const earthGeo = new THREE.SphereGeometry(GLOBE_RADIUS, 128, 96);
     const earthShaderMat = new THREE.ShaderMaterial({
       uniforms: {
         uDayMap: { value: fallback.albedoMap },
@@ -442,7 +442,7 @@ export function EarthGlobe({
     earthGroup.add(earthMesh);
 
     // 2. Inner Atmospheric Limb Scattering (R = 1.015)
-    const innerAtmoGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.015, 64, 48);
+    const innerAtmoGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.015, 96, 72);
     const innerAtmoMat = new THREE.ShaderMaterial({
       uniforms: {
         uSunDir: { value: SUN_DIR_WORLD.clone() },
@@ -499,7 +499,7 @@ export function EarthGlobe({
     earthGroup.add(innerAtmoMesh);
 
     // 4. Outer Orbital Rayleigh Halo (R = 1.050, BackSide)
-    const outerAtmoGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.050, 64, 48);
+    const outerAtmoGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.050, 96, 72);
     const outerAtmoMat = new THREE.ShaderMaterial({
       uniforms: {
         uSunDir: { value: SUN_DIR_WORLD.clone() },
@@ -590,8 +590,8 @@ export function EarthGlobe({
       );
     };
 
-    const dayUrl = supportsHd ? '/textures/earth/earth_day_4k.webp' : '/textures/earth/earth_day.webp';
-    const nightUrl = supportsHd ? '/textures/earth/earth_night_4k.webp' : '/textures/earth/earth_night.webp';
+    const dayUrl = supportsHd ? '/textures/earth/earth_day_8k.webp' : '/textures/earth/earth_day.webp';
+    const nightUrl = supportsHd ? '/textures/earth/earth_night_8k.webp' : '/textures/earth/earth_night.webp';
 
     loadLocalSatTex(dayUrl, true, (tex) => {
       earthShaderMat.uniforms.uDayMap.value = tex;

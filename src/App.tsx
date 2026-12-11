@@ -21,7 +21,6 @@ import {
   type CandleStatus,
 } from './services/candleService';
 import {
-  formatCoords,
   formatUtcClock,
   getNearestStationLinks,
   GLOBAL_SEISMIC_STATIONS,
@@ -660,37 +659,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Subtle Selected Epicenter Readout anchored bottom-left above prayer bar / seismograph */}
-              {!zenMode && selectedEvent && (
-                <div className="pointer-events-auto self-start cmd-tile rounded-xl px-3.5 py-2.5 flex items-center gap-3.5 max-w-[460px]">
-                  <span
-                    className="font-mono text-base font-bold tabular-nums px-2 py-0.5 rounded-md border shrink-0"
-                    style={{
-                      backgroundColor: SEVERITY_PALETTE[selectedEvent.severity].badgeBg,
-                      color: SEVERITY_PALETTE[selectedEvent.severity].badgeText,
-                      borderColor: SEVERITY_PALETTE[selectedEvent.severity].badgeBorder,
-                    }}
-                  >
-                    {selectedEvent.magnitude.toFixed(1)}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-100 truncate">
-                      {selectedEvent.place}
-                    </div>
-                    <div className="font-mono text-[11px] text-slate-400 tabular-nums flex items-center gap-2 mt-0.5">
-                      <span>{formatCoords(selectedEvent.latitude, selectedEvent.longitude)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{selectedEvent.depthKm.toFixed(1)} km</span>
-                      {selectedEvent.tsunami && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-amber-300 font-semibold">Tsunami Advisory</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Right Edge: Darker Frosted Glass Live Event Feed Panel */}
@@ -699,6 +667,7 @@ export default function App() {
                 <EventFeedPanel
                   events={filteredEvents}
                   selectedEventId={selectedEvent?.id ?? null}
+                  selectedEvent={selectedEvent}
                   onSelectEvent={handleSelectEvent}
                   minMag={minMag}
                   onChangeMinMag={setMinMag}

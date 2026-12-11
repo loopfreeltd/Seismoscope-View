@@ -40,7 +40,9 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
 }
 
 // Marks the bundle as executed so the boot diagnostic in index.html stops.
-(window as unknown as { __appBooted?: boolean }).__appBooted = true;
+(window as unknown as { __appBooted?: boolean; __appBuild?: string }).__appBooted = true;
+// Bumped to force a fresh content-hashed bundle after an asset-cache incident.
+(window as unknown as { __appBooted?: boolean; __appBuild?: string }).__appBuild = '2026-12-12.1';
 
 const rootEl = document.getElementById('root')!;
 // Clear the static boot loader from index.html before React takes over the container.

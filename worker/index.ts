@@ -515,6 +515,30 @@ export default {
       return handleSharePage(request, env, id, url.origin);
     }
 
+    // Static asset paths must never fall back to the SPA shell: a missing
+    // asset would otherwise be served as index.html and cached as immutable,
+    // leaving clients with HTML where JavaScript was expected.
+    const isStaticAssetPath =
+      url.pathname.startsWith('/assets/') ||
+      url.pathname.startsWith('/fonts/') ||
+      url.pathname.startsWith('/textures/') ||
+      url.pathname === '/seismoscope-logo.png';
+
+    if (isStaticAssetPath) {
+      const assetResponse = await env.ASSETS.fetch(request);
+      const contentType = assetResponse.headers.get('content-type') ?? '';
+      if (contentType.includes('text/html')) {
+        return new Response('Not found', {
+          status: 404,
+          headers: {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+      return assetResponse;
+    }
+
     return env.ASSETS.fetch(request);
   },
 };

@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { EarthquakeEvent } from '../types/seismic';
-import { formatRelativeTime, SEVERITY_PALETTE } from '../utils/seismicPhysics';
+import { formatCoords, formatRelativeTime, SEVERITY_PALETTE } from '../utils/seismicPhysics';
 
 export type MinMagFilter = 0 | 2.5 | 4.5 | 6.0;
 
 interface EventFeedPanelProps {
   events: EarthquakeEvent[];
   selectedEventId: string | null;
+  selectedEvent: EarthquakeEvent | null;
   onSelectEvent: (event: EarthquakeEvent) => void;
   minMag: MinMagFilter;
   onChangeMinMag: (val: MinMagFilter) => void;
@@ -27,6 +28,7 @@ const MAG_FILTERS: Array<{ value: MinMagFilter; label: string }> = [
 export function EventFeedPanel({
   events,
   selectedEventId,
+  selectedEvent,
   onSelectEvent,
   minMag,
   onChangeMinMag,
@@ -184,6 +186,40 @@ export function EventFeedPanel({
           </>
         )}
       </div>
+
+      {/* Pinned selected-epicenter readout (above the legend footer) */}
+      {selectedEvent && (
+        <div className="px-3 py-2.5 border-t border-slate-400/12">
+          <div className="rounded-lg bg-[#050810] border border-slate-400/14 px-3 py-2 flex items-center gap-2.5">
+            <span
+              className="font-mono text-sm font-bold tabular-nums px-1.5 py-0.5 rounded-md border shrink-0"
+              style={{
+                backgroundColor: SEVERITY_PALETTE[selectedEvent.severity].badgeBg,
+                color: SEVERITY_PALETTE[selectedEvent.severity].badgeText,
+                borderColor: SEVERITY_PALETTE[selectedEvent.severity].badgeBorder,
+              }}
+            >
+              {selectedEvent.magnitude.toFixed(1)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold text-slate-100 truncate leading-tight">
+                {selectedEvent.place}
+              </div>
+              <div className="font-mono text-[10.5px] text-slate-400 tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                <span>{formatCoords(selectedEvent.latitude, selectedEvent.longitude)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{selectedEvent.depthKm.toFixed(1)} km</span>
+                {selectedEvent.tsunami && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-amber-300 font-semibold">Tsunami Advisory</span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Strict 4-step legend footer */}
       <div className="px-4 py-2.5 border-t border-slate-400/12 flex items-center justify-between text-[10px] font-mono text-slate-400">
