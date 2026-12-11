@@ -18,6 +18,7 @@ export interface EarthGlobeProps {
   selectedEvent: EarthquakeEvent | null;
   stationLinks: StationLink[];
   onSelectEvent: (event: EarthquakeEvent) => void;
+  onUserInteract?: () => void;
   autoRotate: boolean;
   cameraMode: 'global' | 'closeup';
   earthMode: EarthRenderMode;
@@ -144,6 +145,7 @@ export function EarthGlobe({
   selectedEvent,
   stationLinks,
   onSelectEvent,
+  onUserInteract,
   autoRotate,
   cameraMode,
   earthMode,
@@ -162,6 +164,8 @@ export function EarthGlobe({
 
   const onSelectRef = useRef(onSelectEvent);
   onSelectRef.current = onSelectEvent;
+  const onUserInteractRef = useRef(onUserInteract);
+  onUserInteractRef.current = onUserInteract;
   const autoRotateRef = useRef(autoRotate);
   autoRotateRef.current = autoRotate;
   const earthModeRef = useRef<EarthRenderMode>(earthMode);
@@ -709,11 +713,13 @@ export function EarthGlobe({
       renderer.compile(scene, camera);
     }
 
-    // Raycasting for epicenter hover & click
+    // Raycasting for epicenter hover & click + manual drag/zoom detection
     const raycaster = new THREE.Raycaster();
     raycaster.layers.set(1);
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
+    let isPointerDown = false;
+    let notifiedDragThisGesture = false;
     let lastHoverCheck = 0;
 
     const getCanvasPointer = (clientX: number, clientY: number) => {
@@ -725,9 +731,12 @@ export function EarthGlobe({
 
     const onPointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
+      isPointerDown = true;
+      notifiedDragThisGesture = false;
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      isPointerDown = false;
       const dx = e.clientX - pointerDownPos.x;
       const dy = e.clientY - pointerDownPos.y;
       if (Math.hypot(dx, dy) > 6) return;
@@ -744,6 +753,17 @@ export function EarthGlobe({
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (isPointerDown && !notifiedDragThisGesture) {
+        const dx = e.clientX - pointerDownPos.x;
+        const dy = e.clientY - pointerDownPos.y;
+        if (Math.hypot(dx, dy) > 4) {
+          notifiedDragThisGesture = true;
+          bundle.flyActive = false;
+          bundle.flyTarget = null;
+          onUserInteractRef.current?.();
+        }
+      }
+
       const now = performance.now();
       if (now - lastHoverCheck < 45) return;
       lastHoverCheck = now;
@@ -768,14 +788,22 @@ export function EarthGlobe({
     };
 
     const onPointerLeave = () => {
+      isPointerDown = false;
       renderer.domElement.style.cursor = 'default';
       setHoveredInfo(null);
+    };
+
+    const onWheel = () => {
+      bundle.flyActive = false;
+      bundle.flyTarget = null;
+      onUserInteractRef.current?.();
     };
 
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerleave', onPointerLeave);
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -901,6 +929,7 @@ export function EarthGlobe({
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
+      renderer.domElement.removeEventListener('wheel', onWheel);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       fallback.albedoMap.dispose();
@@ -1179,19 +1208,20 @@ export function EarthGlobe({
   }, [events, selectedEvent, stationLinks]);
 
   useEffect(() => {
+    if (focusNonce === 0) return;
     const bundle = sceneBundleRef.current;
     if (!bundle || !selectedEvent) return;
 
-    const dist = cameraMode === 'closeup' ? 1.64 : isCompact ? 2.65 : 2.78;
-    const latOffset = cameraMode === 'closeup' ? -10 : 8;
-    const lonOffset = cameraMode === 'closeup' ? -14 : 6;
+    const dist = cameraMode === 'closeup' ? 1.64 : isCompact ? 2.65 : 2.68;
+    const latOffset = cameraMode === 'closeup' ? -8 : 2;
+    const lonOffset = cameraMode === 'closeup' ? -10 : 0;
     const targetLat = THREE.MathUtils.clamp(selectedEvent.latitude + latOffset, -78, 78);
     const targetLon = selectedEvent.longitude + lonOffset;
 
     latLonToVec3(targetLat, targetLon, dist, _desiredCamPos);
     bundle.flyTarget = _desiredCamPos.clone();
     bundle.flyActive = true;
-  }, [selectedEvent?.id, cameraMode, focusNonce, isCompact]);
+  }, [focusNonce, cameraMode, isCompact]);
 
   useEffect(() => {
     if (resetNonce === 0) return;

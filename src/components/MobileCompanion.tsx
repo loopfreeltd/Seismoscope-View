@@ -3,6 +3,8 @@ import { Activity, AlertTriangle, Globe, List, Moon, Radio, Sun } from 'lucide-r
 import type { EarthquakeEvent, StationLink } from '../types/seismic';
 import { EarthGlobe, type EarthRenderMode } from './EarthGlobe';
 import { WaveformAnalysisPanel } from './WaveformAnalysisPanel';
+import { PrayerVigilBar } from './PrayerVigilBar';
+import type { CandleStatus } from '../services/candleService';
 import { formatCoords, formatRelativeTime, SEVERITY_PALETTE } from '../utils/seismicPhysics';
 
 type MobileTab = 'globe' | 'events' | 'waveform' | 'stations';
@@ -14,11 +16,17 @@ interface MobileCompanionProps {
   activeStationIndex: number;
   onSelectStationIndex: (idx: number) => void;
   onSelectEvent: (ev: EarthquakeEvent) => void;
+  onUserInteract: () => void;
+  autoRotate: boolean;
   earthMode: EarthRenderMode;
   onChangeEarthMode: (mode: EarthRenderMode) => void;
   focusNonce: number;
   resetNonce: number;
   nowMs: number;
+  todayPrayerEvent: EarthquakeEvent | null;
+  candleStatus: CandleStatus;
+  onLightCandle: () => Promise<boolean>;
+  onOpenShare: () => void;
 }
 
 /**
@@ -33,11 +41,17 @@ export function MobileCompanion({
   activeStationIndex,
   onSelectStationIndex,
   onSelectEvent,
+  onUserInteract,
+  autoRotate,
   earthMode,
   onChangeEarthMode,
   focusNonce,
   resetNonce,
   nowMs,
+  todayPrayerEvent,
+  candleStatus,
+  onLightCandle,
+  onOpenShare,
 }: MobileCompanionProps) {
   const [activeTab, setActiveTab] = useState<MobileTab>('globe');
 
@@ -63,7 +77,8 @@ export function MobileCompanion({
                 selectedEvent={selectedEvent}
                 stationLinks={stationLinks}
                 onSelectEvent={onSelectEvent}
-                autoRotate={true}
+                onUserInteract={onUserInteract}
+                autoRotate={autoRotate}
                 cameraMode="global"
                 earthMode={earthMode}
                 focusNonce={focusNonce}
@@ -199,6 +214,19 @@ export function MobileCompanion({
           </div>
         )}
       </div>
+
+      {/* Horizontal transparent prayer bar above bottom nav when today has an M > 6.0 earthquake */}
+      {todayPrayerEvent && (
+        <div className="shrink-0">
+          <PrayerVigilBar
+            event={todayPrayerEvent}
+            candleStatus={candleStatus}
+            onLightCandle={onLightCandle}
+            onOpenShare={onOpenShare}
+            compact={true}
+          />
+        </div>
+      )}
 
       {/* Bottom Tab Bar: 4 minimal thumb-reachable icons, subtle green accent glow, <= 15% sticky height */}
       <nav

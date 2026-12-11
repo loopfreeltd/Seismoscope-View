@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Crosshair,
   Eye,
@@ -6,6 +6,7 @@ import {
   Globe,
   Grid3x3,
   Moon,
+  Radar,
   RefreshCw,
   RotateCcw,
   RotateCw,
@@ -13,6 +14,13 @@ import {
 } from 'lucide-react';
 import type { EarthquakeEvent, FeedTimeframe } from './types/seismic';
 import { FEED_METADATA, fetchUsgsFeed } from './services/usgsService';
+import {
+  getCandleStatus,
+  isSameLocalDay,
+  lightCandleForEvent,
+  syncRemoteCandleCount,
+  type CandleStatus,
+} from './services/candleService';
 import {
   formatCoords,
   formatUtcClock,
@@ -26,12 +34,16 @@ import { EventFeedPanel, type MinMagFilter } from './components/EventFeedPanel';
 import { BottomSeismograph } from './components/BottomSeismograph';
 import { WaveformAnalysisPanel } from './components/WaveformAnalysisPanel';
 import { MobileCompanion } from './components/MobileCompanion';
+import { PrayerVigilBar } from './components/PrayerVigilBar';
+import { PrayerShareModal } from './components/PrayerShareModal';
 
 const TIMEFRAMES: FeedTimeframe[] = ['all_hour', 'all_day', '2.5_week', 'significant_month'];
+const MAJOR_PATROL_DWELL_MS = 30_000;
 
 export default function App() {
   const [timeframe, setTimeframe] = useState<FeedTimeframe>('all_day');
   const [events, setEvents] = useState<EarthquakeEvent[]>([]);
+  const [todayEvents, setTodayEvents] = useState<EarthquakeEvent[]>([]);
   const [source, setSource] = useState<'usgs-live' | 'snapshot-fallback'>('usgs-live');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -45,16 +57,23 @@ export default function App() {
   const [scrubberPos, setScrubberPos] = useState(1);
   const [isPlayingReplay, setIsPlayingReplay] = useState(false);
 
-  // Globe camera & HUD state
+  // Globe camera, M5+ auto-patrol & manual free-browse state
   const [autoRotate, setAutoRotate] = useState(true);
+  const [manualFreeBrowse, setManualFreeBrowse] = useState(false);
+  const [patrolIndex, setPatrolIndex] = useState(0);
   const [cameraMode, setCameraMode] = useState<'global' | 'closeup'>('global');
   const [earthMode, setEarthMode] = useState<EarthRenderMode>('night');
   const [showGrid, setShowGrid] = useState(false);
   const [isSpectrumOpen, setIsSpectrumOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [zenMode, setZenMode] = useState(false);
   const [focusNonce, setFocusNonce] = useState(0);
   const [resetNonce, setResetNonce] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const [candleStatus, setCandleStatus] = useState<CandleStatus>(() =>
+    getCandleStatus('__init__'),
+  );
 
   const loadFeed = useCallback(async (tf: FeedTimeframe, silent = false) => {
     if (!silent) setLoading(true);
@@ -63,12 +82,14 @@ export default function App() {
     try {
       const result = await fetchUsgsFeed(tf);
       setEvents(result.events);
+      if (tf === 'all_day') {
+        setTodayEvents(result.events);
+      }
       setSource(result.source);
       setNowMs(Date.now());
       setSelectedEventId((prev) => {
         if (prev && result.events.some((e) => e.id === prev)) return prev;
-        // Default focus to strongest event in the feed for immediate visual impact
-        const strongest = [...result.events].sort((a, b) => b.magnitude - a.magnitude)[0];
+        const strongest = [...result.events].sort((a, b) => b.magnitude - a.magnitude || b.time - a.time)[0];
         return strongest?.id ?? result.events[0]?.id ?? null;
       });
     } finally {
@@ -88,6 +109,25 @@ export default function App() {
     }, 60_000);
     return () => window.clearInterval(pollId);
   }, [timeframe, loadFeed]);
+
+  // Keep today's live 24h dataset fresh even when browsing 1H / 7D / 30D feeds
+  // so the M > 6.0 prayer vigil bar strictly reflects today's real earthquakes only.
+  useEffect(() => {
+    if (timeframe === 'all_day') return;
+    let active = true;
+
+    const refreshToday = async () => {
+      const res = await fetchUsgsFeed('all_day');
+      if (active) setTodayEvents(res.events);
+    };
+
+    refreshToday();
+    const id = window.setInterval(refreshToday, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, [timeframe]);
 
   // Keep relative timestamps & UTC clock fresh
   useEffect(() => {
@@ -110,19 +150,20 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [isPlayingReplay]);
 
-  // Keyboard shortcuts: Escape closes Spectrum Lab, H toggles Zen Mode
+  // Keyboard shortcuts: Escape closes overlays, H toggles Zen Mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === 'Escape' && isSpectrumOpen) {
-        setIsSpectrumOpen(false);
+      if (e.key === 'Escape') {
+        if (isShareModalOpen) setIsShareModalOpen(false);
+        else if (isSpectrumOpen) setIsSpectrumOpen(false);
       } else if (e.key === 'h' || e.key === 'H') {
         setZenMode((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isSpectrumOpen]);
+  }, [isSpectrumOpen, isShareModalOpen]);
 
   const windowHours = FEED_METADATA[timeframe].windowHours;
 
@@ -145,6 +186,83 @@ export default function App() {
       return true;
     });
   }, [timeWindowEvents, minMag, searchQuery]);
+
+  // Requirement 1: All M >= 5.0 events sorted highest magnitude first (most recent tie-breaker)
+  const majorPatrolQueue = useMemo(() => {
+    return timeWindowEvents
+      .filter((ev) => ev.magnitude >= 5.0)
+      .sort((a, b) => b.magnitude - a.magnitude || b.time - a.time);
+  }, [timeWindowEvents]);
+
+  const isPatrolActive = !manualFreeBrowse && !isPlayingReplay && majorPatrolQueue.length > 0;
+  const patrolSignature = useMemo(
+    () => majorPatrolQueue.map((e) => e.id).join('|'),
+    [majorPatrolQueue],
+  );
+  const lastPatrolFocusedIdRef = useRef<string | null>(null);
+
+  // Immediately focus highest-magnitude M >= 5.0 location when patrol is active & queue changes
+  useEffect(() => {
+    if (!isPatrolActive) {
+      lastPatrolFocusedIdRef.current = null;
+      return;
+    }
+
+    const safeIdx = patrolIndex < majorPatrolQueue.length ? patrolIndex : 0;
+    if (safeIdx !== patrolIndex) {
+      setPatrolIndex(0);
+    }
+    const target = majorPatrolQueue[safeIdx];
+    if (!target) return;
+
+    if (lastPatrolFocusedIdRef.current !== target.id) {
+      lastPatrolFocusedIdRef.current = target.id;
+      setSelectedEventId(target.id);
+      setFocusNonce((n) => n + 1);
+    }
+  }, [isPatrolActive, patrolSignature, patrolIndex, majorPatrolQueue]);
+
+  // Dwell 30 seconds on each M >= 5.0 location before cycling to the next one
+  useEffect(() => {
+    if (!isPatrolActive || majorPatrolQueue.length <= 1) return;
+
+    const timerId = window.setInterval(() => {
+      setPatrolIndex((prev) => (prev + 1) % majorPatrolQueue.length);
+    }, MAJOR_PATROL_DWELL_MS);
+
+    return () => window.clearInterval(timerId);
+  }, [isPatrolActive, majorPatrolQueue.length, patrolSignature]);
+
+  // Requirement 2 & 3: Today's highest M > 6.0 global earthquake (strictly same local day; hidden if none today)
+  const todayMajorPrayerEvent = useMemo(() => {
+    const todaysMajor = todayEvents
+      .filter((ev) => ev.magnitude > 6.0 && isSameLocalDay(ev.time, nowMs))
+      .sort((a, b) => b.magnitude - a.magnitude || b.time - a.time);
+    return todaysMajor[0] ?? null;
+  }, [todayEvents, nowMs]);
+
+  // Sync candle persistence state for today's M > 6.0 event
+  useEffect(() => {
+    if (!todayMajorPrayerEvent) {
+      setIsShareModalOpen(false);
+      return;
+    }
+    let active = true;
+    setCandleStatus(getCandleStatus(todayMajorPrayerEvent.id, nowMs));
+    syncRemoteCandleCount(todayMajorPrayerEvent.id, nowMs).then((synced) => {
+      if (active) setCandleStatus(synced);
+    });
+    return () => {
+      active = false;
+    };
+  }, [todayMajorPrayerEvent?.id, nowMs]);
+
+  const handleLightCandle = useCallback(async (): Promise<boolean> => {
+    if (!todayMajorPrayerEvent) return false;
+    const result = await lightCandleForEvent(todayMajorPrayerEvent.id, Date.now());
+    setCandleStatus(result.status);
+    return result.success;
+  }, [todayMajorPrayerEvent]);
 
   const selectedEvent = useMemo(() => {
     return (
@@ -179,10 +297,28 @@ export default function App() {
     return { activeCount, peakMag, maxDepth, strongCount };
   }, [timeWindowEvents]);
 
+  // Manual globe rotation/zoom -> immediately stay in manual free-browse mode
+  const handleUserGlobeInteract = useCallback(() => {
+    setManualFreeBrowse(true);
+    setAutoRotate(false);
+  }, []);
+
+  // Manual selection from feed or globe marker -> focus it and stay in manual mode
   const handleSelectEvent = useCallback((ev: EarthquakeEvent) => {
+    setManualFreeBrowse(true);
     setSelectedEventId(ev.id);
     setFocusNonce((n) => n + 1);
   }, []);
+
+  const handleTogglePatrol = () => {
+    if (isPatrolActive) {
+      setManualFreeBrowse(true);
+    } else if (majorPatrolQueue.length > 0) {
+      lastPatrolFocusedIdRef.current = null;
+      setPatrolIndex(0);
+      setManualFreeBrowse(false);
+    }
+  };
 
   const handleTogglePlayReplay = () => {
     if (!isPlayingReplay && scrubberPos >= 0.99) {
@@ -197,19 +333,20 @@ export default function App() {
   };
 
   const handleResetView = () => {
+    setManualFreeBrowse(true);
     setCameraMode('global');
     setResetNonce((n) => n + 1);
   };
 
   return (
     <main className="relative w-screen h-screen overflow-hidden cmd-backdrop">
-      {/* Subtle full-screen radial focal vignette, fine film grain & faint scanlines (Edit 5 + Style Baseline) */}
+      {/* Subtle full-screen radial focal vignette, fine film grain & faint scanlines */}
       <div className="pointer-events-none fixed inset-0 z-10 cmd-vignette" />
       <div className="pointer-events-none fixed inset-0 z-10 cmd-grain" />
       <div className="pointer-events-none fixed inset-0 z-10 cmd-scanlines" />
 
       {/* ================================================================= */}
-      {/* MOBILE COMPANION VIEW (< 768px — Section 4)                       */}
+      {/* MOBILE COMPANION VIEW (< 768px)                                   */}
       {/* ================================================================= */}
       <MobileCompanion
         events={filteredEvents}
@@ -218,15 +355,21 @@ export default function App() {
         activeStationIndex={activeStationIndex}
         onSelectStationIndex={setActiveStationIndex}
         onSelectEvent={handleSelectEvent}
+        onUserInteract={handleUserGlobeInteract}
+        autoRotate={autoRotate && !isPatrolActive}
         earthMode={earthMode}
         onChangeEarthMode={setEarthMode}
         focusNonce={focusNonce}
         resetNonce={resetNonce}
         nowMs={nowMs}
+        todayPrayerEvent={todayMajorPrayerEvent}
+        candleStatus={candleStatus}
+        onLightCandle={handleLightCandle}
+        onOpenShare={() => setIsShareModalOpen(true)}
       />
 
       {/* ================================================================= */}
-      {/* DESKTOP COMMAND CENTER (>= 768px — Sections 1, 2, 3, 6)           */}
+      {/* DESKTOP COMMAND CENTER (>= 768px)                                 */}
       {/* ================================================================= */}
       <div className="hidden md:block relative w-full h-full">
         {/* Full-bleed 3D Real Satellite Earth Globe (Centerpiece) */}
@@ -236,7 +379,8 @@ export default function App() {
             selectedEvent={selectedEvent}
             stationLinks={stationLinks}
             onSelectEvent={handleSelectEvent}
-            autoRotate={autoRotate}
+            onUserInteract={handleUserGlobeInteract}
+            autoRotate={autoRotate && !isPatrolActive}
             cameraMode={cameraMode}
             earthMode={earthMode}
             focusNonce={focusNonce}
@@ -246,10 +390,10 @@ export default function App() {
         </div>
 
         {/* HUD Overlay Grid — pointer-events-none container so central globe remains 100% interactive */}
-        <div className="relative z-20 w-full h-full p-4 flex flex-col justify-between gap-3 pointer-events-none">
+        <div className="relative z-20 w-full h-full p-4 flex flex-col justify-between gap-2.5 pointer-events-none">
           {/* Upper Workspace Band: Far-Left Time Scrubber | Center Top-Left Stat Tiles + Open Globe | Right Event Feed */}
           <div className="flex-1 min-h-0 flex items-stretch gap-3.5">
-            {/* Far-Left Edge: Thin Vertical 24-Hour Time Scrubber (Edit 4) */}
+            {/* Far-Left Edge: Thin Vertical 24-Hour Time Scrubber */}
             {!zenMode && (
               <div className="pointer-events-auto h-full">
                 <TimeScrubber
@@ -341,7 +485,32 @@ export default function App() {
                 </div>
 
                 {/* Top-Right of Center Canvas: Compact Globe Camera & Earth Mode Controls */}
-                <div className="pointer-events-auto flex items-center gap-1.5">
+                <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end">
+                  {/* M5+ Auto-Focus Patrol indicator / resume control */}
+                  {majorPatrolQueue.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleTogglePatrol}
+                      title={
+                        isPatrolActive
+                          ? 'Auto-focusing M≥5.0 events (30s each). Click or drag globe for manual control.'
+                          : 'Resume automatic M≥5.0 focus patrol (highest magnitude first, 30s each)'
+                      }
+                      className={`h-8 px-2.5 rounded-lg cmd-tile text-[11px] font-mono tabular-nums flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isPatrolActive
+                          ? 'text-orange-200 border-orange-400/45 bg-orange-500/15'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <Radar className="w-3.5 h-3.5" />
+                      <span>
+                        {isPatrolActive
+                          ? `M5+ Auto ${Math.min(patrolIndex + 1, majorPatrolQueue.length)}/${majorPatrolQueue.length}`
+                          : 'M5+ Auto'}
+                      </span>
+                    </button>
+                  )}
+
                   {/* One-click Earth Mode Switcher: Night Orbital / Real Day-Night */}
                   <div
                     role="group"
@@ -406,7 +575,7 @@ export default function App() {
                     title={autoRotate ? 'Pause globe rotation' : 'Resume globe rotation'}
                     aria-label={autoRotate ? 'Pause globe rotation' : 'Resume globe rotation'}
                     className={`w-8 h-8 rounded-lg cmd-tile flex items-center justify-center transition-colors cursor-pointer ${
-                      autoRotate ? 'text-cyan-300' : 'text-slate-400 hover:text-slate-200'
+                      autoRotate && !isPatrolActive ? 'text-cyan-300' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     <RotateCw className="w-3.5 h-3.5" />
@@ -434,7 +603,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Subtle Selected Epicenter Readout anchored bottom-left above seismograph */}
+              {/* Subtle Selected Epicenter Readout anchored bottom-left above prayer bar / seismograph */}
               {!zenMode && selectedEvent && (
                 <div className="pointer-events-auto self-start cmd-tile rounded-xl px-3.5 py-2.5 flex items-center gap-3.5 max-w-[460px]">
                   <span
@@ -467,7 +636,7 @@ export default function App() {
               )}
             </div>
 
-            {/* Right Edge: Darker Frosted Glass Live Event Feed Panel (Edit 2) */}
+            {/* Right Edge: Darker Frosted Glass Live Event Feed Panel */}
             {!zenMode && (
               <div className="pointer-events-auto h-full">
                 <EventFeedPanel
@@ -485,20 +654,33 @@ export default function App() {
             )}
           </div>
 
-          {/* Bottom Strip: Full-Width Scrolling Lime-Green Seismograph Waveform */}
+          {/* Bottom Band: Compact Centered Transparent Prayer Bar (only when today has M > 6.0) + Scrolling Seismograph */}
           {!zenMode && (
-            <div className="pointer-events-auto shrink-0">
-              <BottomSeismograph
-                selectedEvent={selectedEvent}
-                primaryStationLink={stationLinks[activeStationIndex] ?? stationLinks[0] ?? null}
-                onExpandSpectrum={() => setIsSpectrumOpen((o) => !o)}
-                isSpectrumOpen={isSpectrumOpen}
-              />
+            <div className="shrink-0 flex flex-col gap-2">
+              {todayMajorPrayerEvent && (
+                <div className="w-full flex justify-center pointer-events-none">
+                  <PrayerVigilBar
+                    event={todayMajorPrayerEvent}
+                    candleStatus={candleStatus}
+                    onLightCandle={handleLightCandle}
+                    onOpenShare={() => setIsShareModalOpen(true)}
+                  />
+                </div>
+              )}
+
+              <div className="pointer-events-auto">
+                <BottomSeismograph
+                  selectedEvent={selectedEvent}
+                  primaryStationLink={stationLinks[activeStationIndex] ?? stationLinks[0] ?? null}
+                  onExpandSpectrum={() => setIsSpectrumOpen((o) => !o)}
+                  isSpectrumOpen={isSpectrumOpen}
+                />
+              </div>
             </div>
           )}
         </div>
 
-        {/* Section 3: Floating Waveform / Spectrum Analysis Panel (4:3 Instrument Overlay) */}
+        {/* Floating Waveform / Spectrum Analysis Panel (4:3 Instrument Overlay) */}
         {isSpectrumOpen && selectedEvent && (
           <div className="fixed inset-0 z-40 flex items-center justify-center p-6 bg-[#020409]/72">
             <WaveformAnalysisPanel
@@ -511,6 +693,15 @@ export default function App() {
           </div>
         )}
       </div>
+
+      {/* Prayer Tribute Share Modal (Desktop + Mobile) */}
+      {isShareModalOpen && todayMajorPrayerEvent && (
+        <PrayerShareModal
+          event={todayMajorPrayerEvent}
+          globalTotal={candleStatus.globalTotal}
+          onClose={() => setIsShareModalOpen(false)}
+        />
+      )}
     </main>
   );
 }
