@@ -5,6 +5,7 @@ import {
   EyeOff,
   Globe,
   Grid3x3,
+  Info,
   Moon,
   Radar,
   RefreshCw,
@@ -657,6 +658,15 @@ export default function App() {
                   >
                     {zenMode ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                   </button>
+
+                  <a
+                    href="/about"
+                    title="About Seismoscope"
+                    aria-label="About Seismoscope"
+                    className="w-8 h-8 rounded-lg cmd-tile flex items-center justify-center text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    <Info className="w-3.5 h-3.5" />
+                  </a>
                 </div>
               </div>
 
