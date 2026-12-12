@@ -136,6 +136,21 @@
   animation: candleGlowPulse 2.8s ease-in-out infinite;
 }
 
+@keyframes selectedCardFlash {
+  0% {
+    border-color: rgba(34, 211, 238, 0.75);
+    background-color: rgba(34, 211, 238, 0.16);
+  }
+  100% {
+    border-color: rgba(34, 211, 238, 0.3);
+    background-color: rgba(34, 211, 238, 0.06);
+  }
+}
+
+.selected-card-flash {
+  animation: selectedCardFlash 900ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
