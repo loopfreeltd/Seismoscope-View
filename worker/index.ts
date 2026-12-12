@@ -393,8 +393,8 @@ async function handleSharePage(request: Request, env: WorkerEnv, id: string, ori
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${title}</title>
-    <link rel="icon" type="image/png" href="/seismoscope-logo.png" />
-    <link rel="apple-touch-icon" href="/seismoscope-logo.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/seismoscope-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/seismoscope-touch-icon.png" />
     <meta name="description" content="${description}" />
     <link rel="canonical" href="${pageUrl}" />
     <meta property="og:title" content="${title}" />
@@ -528,7 +528,9 @@ export default {
       url.pathname.startsWith('/assets/') ||
       url.pathname.startsWith('/fonts/') ||
       url.pathname.startsWith('/textures/') ||
-      url.pathname === '/seismoscope-logo.png';
+      url.pathname === '/seismoscope-logo.png' ||
+      url.pathname === '/seismoscope-icon.png' ||
+      url.pathname === '/seismoscope-touch-icon.png';
 
     if (isStaticAssetPath) {
       const assetResponse = await env.ASSETS.fetch(request);

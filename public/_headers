@@ -21,3 +21,9 @@
 
 /seismoscope-logo.png
   Cache-Control: public, max-age=604800
+
+/seismoscope-icon.png
+  Cache-Control: public, max-age=604800
+
+/seismoscope-touch-icon.png
+  Cache-Control: public, max-age=604800
