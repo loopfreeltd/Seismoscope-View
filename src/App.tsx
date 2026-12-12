@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Crosshair,
   Eye,
@@ -32,10 +32,17 @@ import { useMediaQuery } from './hooks/useMediaQuery';
 import { TimeScrubber } from './components/TimeScrubber';
 import { EventFeedPanel, type MinMagFilter } from './components/EventFeedPanel';
 import { BottomSeismograph } from './components/BottomSeismograph';
-import { WaveformAnalysisPanel } from './components/WaveformAnalysisPanel';
 import { MobileCompanion } from './components/MobileCompanion';
 import { PrayerVigilBar } from './components/PrayerVigilBar';
-import { PrayerShareModal } from './components/PrayerShareModal';
+
+// Overlays are not part of the first screen; load them on demand (and prefetch
+// during idle below) so the dashboard bundle stays lean without changing layout.
+const WaveformAnalysisPanel = lazy(() =>
+  import('./components/WaveformAnalysisPanel').then((m) => ({ default: m.WaveformAnalysisPanel })),
+);
+const PrayerShareModal = lazy(() =>
+  import('./components/PrayerShareModal').then((m) => ({ default: m.PrayerShareModal })),
+);
 
 const TIMEFRAMES: FeedTimeframe[] = ['all_hour', 'all_day', '2.5_week', 'significant_month'];
 const MAJOR_QUAKE_THRESHOLD = 6.0;
@@ -167,6 +174,20 @@ export default function App() {
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 15_000);
     return () => window.clearInterval(id);
+  }, []);
+
+  // Warm the overlay chunks while the browser is idle so the first open is instant.
+  useEffect(() => {
+    const prefetch = () => {
+      void import('./components/PrayerShareModal');
+      void import('./components/WaveformAnalysisPanel');
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(prefetch, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(prefetch, 1500);
+    return () => window.clearTimeout(id);
   }, []);
 
   // Scrubber playback loop
@@ -720,13 +741,15 @@ export default function App() {
         {/* Floating Waveform / Spectrum Analysis Panel (4:3 Instrument Overlay) */}
         {isSpectrumOpen && selectedEvent && (
           <div className="fixed inset-0 z-40 flex items-center justify-center p-6 bg-[#020409]/72">
-            <WaveformAnalysisPanel
-              event={selectedEvent}
-              stationLinks={stationLinks}
-              activeStationIndex={activeStationIndex}
-              onSelectStationIndex={setActiveStationIndex}
-              onClose={() => setIsSpectrumOpen(false)}
-            />
+            <Suspense fallback={null}>
+              <WaveformAnalysisPanel
+                event={selectedEvent}
+                stationLinks={stationLinks}
+                activeStationIndex={activeStationIndex}
+                onSelectStationIndex={setActiveStationIndex}
+                onClose={() => setIsSpectrumOpen(false)}
+              />
+            </Suspense>
           </div>
         )}
       </div>
@@ -734,11 +757,13 @@ export default function App() {
 
       {/* Prayer Tribute Share Modal (Desktop + Mobile) */}
       {isShareModalOpen && todayMajorPrayerEvent && (
-        <PrayerShareModal
-          event={todayMajorPrayerEvent}
-          globalTotal={candleStatus.globalTotal}
-          onClose={() => setIsShareModalOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <PrayerShareModal
+            event={todayMajorPrayerEvent}
+            globalTotal={candleStatus.globalTotal}
+            onClose={() => setIsShareModalOpen(false)}
+          />
+        </Suspense>
       )}
     </main>
   );

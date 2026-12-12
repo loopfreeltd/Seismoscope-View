@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Activity, AlertTriangle, Crosshair, Globe, List, Moon, Radio, Sun, X } from 'lucide-react';
 import type { EarthquakeEvent, StationLink } from '../types/seismic';
 import { EarthGlobe, type EarthRenderMode } from './EarthGlobe';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { WaveformAnalysisPanel } from './WaveformAnalysisPanel';
+const WaveformAnalysisPanel = lazy(() =>
+  import('./WaveformAnalysisPanel').then((m) => ({ default: m.WaveformAnalysisPanel })),
+);
 import { PrayerVigilBar } from './PrayerVigilBar';
 import type { CandleStatus } from '../services/candleService';
 import { formatCoords, formatRelativeTime, SEVERITY_PALETTE } from '../utils/seismicPhysics';
@@ -286,13 +288,15 @@ export function MobileCompanion({
         {activeTab === 'waveform' &&
           (selectedEvent ? (
             <div className="flex-1 min-h-0 overflow-y-auto cmd-scroll p-3">
-              <WaveformAnalysisPanel
-                event={selectedEvent}
-                stationLinks={stationLinks}
-                activeStationIndex={activeStationIndex}
-                onSelectStationIndex={onSelectStationIndex}
-                embedded={true}
-              />
+              <Suspense fallback={null}>
+                <WaveformAnalysisPanel
+                  event={selectedEvent}
+                  stationLinks={stationLinks}
+                  activeStationIndex={activeStationIndex}
+                  onSelectStationIndex={onSelectStationIndex}
+                  embedded={true}
+                />
+              </Suspense>
             </div>
           ) : (
             <MobileEmptyHint text={loading ? 'LOADING WAVEFORM DATA…' : 'NO EVENT SELECTED'} />
