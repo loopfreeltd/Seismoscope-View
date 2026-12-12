@@ -8,3 +8,4 @@ coverage/
 !.env.example
 .wrangler/
 .aistudio/
+docs/seo-optimization-plan.md

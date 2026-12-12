@@ -254,6 +254,161 @@ function escapeHtml(value: string): string {
   });
 }
 
+const GITHUB_URL = 'https://github.com/loopfreeltd/Seismoscope-View';
+
+interface ContentPageOptions {
+  title: string;
+  description: string;
+  canonical: string;
+  image?: string;
+  ogType?: string;
+  body: string;
+  jsonLd: unknown;
+}
+
+/** Shared shell for the server-rendered, crawlable content pages. */
+function renderContentPage(options: ContentPageOptions): string {
+  const title = escapeHtml(options.title);
+  const description = escapeHtml(options.description);
+  const canonical = escapeHtml(options.canonical);
+  const image = options.image ? escapeHtml(options.image) : '';
+  const jsonLd = JSON.stringify(options.jsonLd).replace(/</g, '\\u003c');
+  const imageTags = image
+    ? `
+    <meta property="og:image" content="${image}" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="675" />
+    <meta name="twitter:image" content="${image}" />`
+    : '';
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${title}</title>
+    <meta name="description" content="${description}" />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <meta name="theme-color" content="#05080f" />
+    <link rel="canonical" href="${canonical}" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/seismoscope-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/seismoscope-touch-icon.png" />
+    <meta property="og:title" content="${title}" />
+    <meta property="og:description" content="${description}" />
+    <meta property="og:url" content="${canonical}" />
+    <meta property="og:type" content="${options.ogType ?? 'website'}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${title}" />
+    <meta name="twitter:description" content="${description}" />${imageTags}
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #05080f; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.65; }
+      a { color: #67e8f9; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .site { max-width: 860px; margin: 0 auto; padding: 22px 20px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+      .brand { font-weight: 600; color: #f8fafc; letter-spacing: -0.01em; }
+      nav { display: flex; gap: 16px; font-size: 13px; flex-wrap: wrap; }
+      main { max-width: 760px; margin: 0 auto; padding: 44px 20px 24px; }
+      h1 { font-size: 34px; line-height: 1.2; margin: 0 0 16px; letter-spacing: -0.02em; }
+      h2 { font-size: 20px; margin: 32px 0 8px; }
+      p, li { font-size: 15.5px; color: #cbd5e1; }
+      .lead { font-size: 17px; color: #e2e8f0; }
+      .eyebrow { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #67e8f9; margin: 0 0 10px; }
+      ul { padding-left: 20px; }
+      li { margin: 6px 0; }
+      .cta { display: inline-block; margin-top: 28px; padding: 11px 18px; border-radius: 10px; border: 1px solid rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.1); color: #a5f3fc; font-weight: 600; font-size: 14px; }
+      .cta:hover { text-decoration: none; background: rgba(34, 211, 238, 0.18); }
+      .card { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; object-fit: cover; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.18); margin: 20px 0; }
+      .muted { color: #94a3b8; font-size: 13px; }
+      footer { max-width: 760px; margin: 0 auto; padding: 20px; border-top: 1px solid rgba(148, 163, 184, 0.14); color: #64748b; font-size: 12.5px; display: flex; gap: 14px; flex-wrap: wrap; }
+    </style>
+    <script type="application/ld+json">${jsonLd}</script>
+  </head>
+  <body>
+    <header class="site">
+      <a class="brand" href="/">Seismoscope Global</a>
+      <nav>
+        <a href="/about">About</a>
+        <a href="/data-sources">Data sources</a>
+        <a href="/how-to-read">How to read</a>
+        <a href="${GITHUB_URL}" rel="noopener">GitHub</a>
+      </nav>
+    </header>
+    <main>${options.body}</main>
+    <footer>
+      <span>Free forever · No ads · Open source</span>
+      <a href="https://seismoscope.live/">seismoscope.live</a>
+    </footer>
+  </body>
+</html>`;
+}
+
+const ABOUT_BODY = `
+  <h1>About Seismoscope Global</h1>
+  <p class="lead">Seismoscope Global is a free, real-time earthquake monitoring site. It maps live USGS seismic data onto a 3D Earth and offers a quiet way to show solidarity when a major earthquake strikes.</p>
+  <h2>What you can do</h2>
+  <ul>
+    <li>Follow earthquakes worldwide on the 3D globe, filtered by time window and magnitude.</li>
+    <li>See magnitude, depth, coordinates and nearby seismic stations for the selected event.</li>
+    <li>When an M6.0+ earthquake has occurred in the last 24 hours, light a candle and share a tribute card.</li>
+  </ul>
+  <h2>Where the data comes from</h2>
+  <p>The site reads the USGS real-time GeoJSON feeds, NASA satellite imagery and FDSN station coordinates. <a href="/data-sources">See the full data sources</a>.</p>
+  <h2>Free and open source</h2>
+  <p>There are no ads and no paywall, and the project is open source on <a href="${GITHUB_URL}" rel="noopener">GitHub</a>. Contributions and ideas are welcome.</p>
+  <p><a class="cta" href="/">Open the live earthquake map</a></p>
+`;
+
+const DATA_SOURCES_BODY = `
+  <h1>Data sources</h1>
+  <p class="lead">Everything shown on Seismoscope Global comes from public scientific sources.</p>
+  <h2>Earthquakes</h2>
+  <p>Live events come from the <a href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php" rel="noopener">USGS Earthquake Hazards Program</a> summary feeds (past hour, past day, past 7 days, past 30 days). The feeds are refreshed every minute, and the app polls them once a minute.</p>
+  <h2>Earth imagery</h2>
+  <p>The globe uses NASA Blue Marble daytime imagery and NASA Earth Observatory Black Marble night lights (VIIRS).</p>
+  <h2>Seismic stations</h2>
+  <p>Station markers and telemetry arcs use coordinates from the Global Seismographic Network (FDSN/GSN).</p>
+  <h2>Offline fallback</h2>
+  <p>If the USGS feed cannot be reached, the app falls back to a bundled sample snapshot and labels it as offline demo data. Those sample events are illustrative, not live.</p>
+  <p><a class="cta" href="/">Open the live earthquake map</a></p>
+`;
+
+const HOW_TO_READ_BODY = `
+  <h1>How to read the earthquake map</h1>
+  <p class="lead">A quick guide to reading the globe and the live event feed.</p>
+  <h2>Magnitude and intensity</h2>
+  <p>Magnitude measures the energy released at the source. Intensity describes how strongly the ground shook at a particular place, and depends on depth, distance and local soil. A shallow M5 can be felt strongly nearby while a deep M6 may barely be felt.</p>
+  <h2>Event markers</h2>
+  <p>Marker color and size follow magnitude: blue below 3.5, yellow from 3.5, orange from 5.0 and red from 6.0. A pulsing ring marks the currently selected event, which is also shown in the "Current" card above the feed legend.</p>
+  <h2>Depth</h2>
+  <p>Depth is shown in kilometres. Deep earthquakes (hundreds of kilometres) usually produce weaker shaking at the surface than shallow earthquakes of the same magnitude.</p>
+  <h2>The candle vigil</h2>
+  <p>When an M6.0+ earthquake has occurred in the last 24 hours, a vigil bar appears above the seismograph. You can light one candle per event and per day, and share a tribute card. The global count is stored server-side so it stays consistent across visitors.</p>
+  <p><a class="cta" href="/">Open the live earthquake map</a></p>
+`;
+
+const STATIC_PAGES: Record<string, { title: string; description: string; body: string }> = {
+  '/about': {
+    title: 'About Seismoscope Global — free real-time earthquake monitoring',
+    description:
+      'Seismoscope Global is a free, ad-free, open-source earthquake monitor with a live 3D Earth, USGS data and a candle vigil for major events.',
+    body: ABOUT_BODY,
+  },
+  '/data-sources': {
+    title: 'Data sources — Seismoscope Global',
+    description:
+      'Where Seismoscope Global gets its data: USGS real-time earthquake feeds, NASA satellite imagery and FDSN station coordinates.',
+    body: DATA_SOURCES_BODY,
+  },
+  '/how-to-read': {
+    title: 'How to read the earthquake map — Seismoscope Global',
+    description:
+      'Magnitude, intensity, depth and marker colors explained, plus how the candle vigil works.',
+    body: HOW_TO_READ_BODY,
+  },
+};
+
 /**
  * Stores a client-generated prayer card and its OG metadata under a share id.
  * Body: { id, title, description, pngBase64 }.
@@ -372,81 +527,86 @@ async function handleSharePage(request: Request, env: WorkerEnv, id: string, ori
     return new Response('Not found', { status: 404 });
   }
 
-  // Reuse the current build's hashed asset URLs from index.html.
-  const indexRes = await env.ASSETS.fetch(new Request(new URL('/index.html', request.url)));
-  const indexHtml = await indexRes.text();
-  const jsSrc = indexHtml.match(/<script[^>]+src="([^"]+\.js)"/)?.[1] ?? '';
-  const cssHref = indexHtml.match(/<link[^>]+href="([^"]+\.css)"/)?.[1] ?? '';
-
-  if (!jsSrc) {
-    return new Response('Share page unavailable', { status: 500 });
-  }
-
-  const title = escapeHtml(meta.title || DEFAULT_OG_TITLE);
-  const description = escapeHtml(meta.description || DEFAULT_OG_DESCRIPTION);
+  const title = meta.title || DEFAULT_OG_TITLE;
+  const description = meta.description || DEFAULT_OG_DESCRIPTION;
   const image = `${origin}/og/${id}.png`;
   const pageUrl = `${origin}/s/${id}`;
 
-  const html = `<!doctype html>
-<html lang="en" class="dark">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${title}</title>
-    <link rel="icon" type="image/png" sizes="512x512" href="/seismoscope-icon.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/seismoscope-touch-icon.png" />
-    <meta name="description" content="${description}" />
-    <link rel="canonical" href="${pageUrl}" />
-    <meta property="og:title" content="${title}" />
-    <meta property="og:description" content="${description}" />
-    <meta property="og:url" content="${pageUrl}" />
-    <meta property="og:image" content="${image}" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="675" />
-    <meta property="og:type" content="article" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="${title}" />
-    <meta name="twitter:description" content="${description}" />
-    <meta name="twitter:image" content="${image}" />
-    ${cssHref ? `<link rel="stylesheet" crossorigin href="${cssHref}" />` : ''}
-    <style>
-      #boot-loader { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #04070d; color: #94a3b8; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 12px; letter-spacing: 0.14em; }
-      #boot-loader span { animation: boot-pulse 1.4s ease-in-out infinite; }
-      @keyframes boot-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
-    </style>
-  </head>
-  <body class="bg-[#04070d] text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-100 overflow-hidden">
-    <div id="root"><div id="boot-loader"><span>LOADING SEISMOSCOPE…</span></div></div>
-    <script>
-      (function () {
-        function showError(message) {
-          var el = document.getElementById('boot-loader');
-          if (!el) return;
-          el.innerHTML = '<span style="color:#f87171;max-width:90vw;text-align:center;line-height:1.6">LOAD FAILED: ' + String(message).slice(0, 300) + '</span>';
-        }
-        window.addEventListener('error', function (event) { if (event && event.message) showError(event.message); }, true);
-        window.addEventListener('unhandledrejection', function (event) { var reason = event && event.reason; showError((reason && (reason.message || reason)) || 'unhandled rejection'); });
-        window.setTimeout(function () { if (!window.__appBooted) showError('Script never started (network or cache). Try a hard refresh.'); }, 10000);
-      })();
-    </script>
-    <script type="module" crossorigin src="${jsSrc}"></script>
-  </body>
-</html>`;
+  const body = `
+    <article>
+      <p class="eyebrow">Seismic vigil</p>
+      <h1>${escapeHtml(title)}</h1>
+      <img class="card" src="/og/${id}.png" alt="${escapeHtml(title)}" width="1200" height="675" loading="lazy" />
+      <p class="lead">${escapeHtml(description)}</p>
+      <p class="muted">This tribute card was generated from live USGS earthquake data. Candles can be lit once per event and once per day.</p>
+      <a class="cta" href="/">Open the live earthquake map</a>
+    </article>
+  `;
 
-  return new Response(html, {
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'public, max-age=300',
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy':
-        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://earthquake.usgs.gov; font-src 'self'; media-src 'self'; frame-ancestors 'none'; base-uri 'self'",
+  return new Response(
+    renderContentPage({
+      title,
+      description,
+      canonical: pageUrl,
+      image,
+      ogType: 'article',
+      body,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: title,
+        description,
+        url: pageUrl,
+        primaryImageOfPage: { '@type': 'ImageObject', url: image, width: 1200, height: 675 },
+      },
+    }),
+    {
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=300',
+        'X-Content-Type-Options': 'nosniff',
+      },
     },
-  });
+  );
 }
 
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
+
+    // Crawlable, server-rendered content pages (no client bundle required).
+    const normalizedPath = url.pathname !== '/' ? url.pathname.replace(/\/+$/, '') : '/';
+    const staticPage = STATIC_PAGES[normalizedPath];
+    if (staticPage) {
+      const canonical = `${url.origin}${normalizedPath}`;
+      return new Response(
+        renderContentPage({
+          title: staticPage.title,
+          description: staticPage.description,
+          canonical,
+          body: staticPage.body,
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@type': 'WebPage',
+            name: staticPage.title,
+            description: staticPage.description,
+            url: canonical,
+            isPartOf: {
+              '@type': 'WebSite',
+              name: 'Seismoscope Global',
+              url: `${url.origin}/`,
+            },
+          },
+        }),
+        {
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'public, max-age=3600',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        },
+      );
+    }
 
     if (url.pathname === '/api/candles') {
       if (request.method !== 'GET' && request.method !== 'POST') {
@@ -521,6 +681,30 @@ export default {
       return handleSharePage(request, env, id, url.origin);
     }
 
+    const notFound = () =>
+      new Response('Not found', {
+        status: 404,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      });
+
+    // Files served as-is. Only `/` and `/index.html` are HTML documents; every
+    // other static file must resolve to a real asset or a hard 404.
+    const staticFiles = new Set([
+      '/',
+      '/index.html',
+      '/robots.txt',
+      '/sitemap.xml',
+      '/manifest.json',
+      '/favicon.ico',
+      '/og-image.png',
+      '/seismoscope-logo.png',
+      '/seismoscope-icon.png',
+      '/seismoscope-touch-icon.png',
+    ]);
+
     // Static asset paths must never fall back to the SPA shell: a missing
     // asset would otherwise be served as index.html and cached as immutable,
     // leaving clients with HTML where JavaScript was expected.
@@ -528,26 +712,23 @@ export default {
       url.pathname.startsWith('/assets/') ||
       url.pathname.startsWith('/fonts/') ||
       url.pathname.startsWith('/textures/') ||
-      url.pathname === '/seismoscope-logo.png' ||
-      url.pathname === '/seismoscope-icon.png' ||
-      url.pathname === '/seismoscope-touch-icon.png';
+      staticFiles.has(url.pathname);
 
     if (isStaticAssetPath) {
       const assetResponse = await env.ASSETS.fetch(request);
       const contentType = assetResponse.headers.get('content-type') ?? '';
       if (contentType.includes('text/html')) {
-        return new Response('Not found', {
-          status: 404,
-          headers: {
-            'Content-Type': 'text/plain; charset=utf-8',
-            'Cache-Control': 'no-store',
-          },
-        });
+        if (url.pathname === '/' || url.pathname === '/index.html') {
+          return assetResponse;
+        }
+        return notFound();
       }
       return assetResponse;
     }
 
-    return env.ASSETS.fetch(request);
+    // The app has no client-side routes, so anything left is a hard 404 rather
+    // than the SPA shell (which search engines treat as a soft 404).
+    return notFound();
   },
 };
 

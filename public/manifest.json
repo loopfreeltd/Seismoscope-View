@@ -1,0 +1,24 @@
+{
+  "name": "Seismoscope Global — Real-Time Earthquake Monitoring",
+  "short_name": "Seismoscope",
+  "description": "Real-time global earthquake monitoring with an 8K 3D Earth, live USGS feeds, and a candle vigil for major events.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#05080f",
+  "theme_color": "#05080f",
+  "icons": [
+    {
+      "src": "/seismoscope-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/seismoscope-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Seismoscope Global — Real-Time Earthquake Monitoring</title>
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <meta name="theme-color" content="#05080f" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="512x512" href="/seismoscope-icon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/seismoscope-touch-icon.png" />
     <meta
@@ -30,6 +34,32 @@
     />
     <meta name="twitter:image" content="https://seismoscope.live/og-image.png" />
     <meta name="twitter:image:alt" content="Seismoscope Global logo — real-time earthquake monitoring" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://seismoscope.live/#website",
+            "url": "https://seismoscope.live/",
+            "name": "Seismoscope Global",
+            "description": "Real-time global earthquake monitoring command center with live USGS seismic feeds, an 8K 3D Earth, and a candle vigil for major events.",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://seismoscope.live/#app",
+            "name": "Seismoscope Global",
+            "url": "https://seismoscope.live/",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "Any",
+            "browserRequirements": "Requires WebGL",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+          }
+        ]
+      }
+    </script>
     <!-- Fonts are self-hosted (see src/fonts.css); no render-blocking third-party stylesheets. -->
     <style>
       #boot-loader {
@@ -83,6 +113,21 @@
         })();
       </script>
     </div>
+    <noscript>
+      <style>
+        #boot-loader { display: none !important; }
+      </style>
+      <main style="max-width: 720px; margin: 0 auto; padding: 48px 20px; background: #05080f; color: #cbd5e1; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; line-height: 1.65;">
+        <h1 style="margin: 0 0 16px; color: #f8fafc; font-size: 32px; letter-spacing: -0.02em;">Seismoscope Global</h1>
+        <p style="font-size: 16px;">Real-time global earthquake monitoring with live USGS seismic data, an 8K 3D Earth and a candle vigil for major events. The interactive map requires JavaScript.</p>
+        <p style="font-size: 14px;">
+          <a style="color: #67e8f9;" href="/about">About</a> ·
+          <a style="color: #67e8f9;" href="/data-sources">Data sources</a> ·
+          <a style="color: #67e8f9;" href="/how-to-read">How to read the map</a> ·
+          <a style="color: #67e8f9;" href="https://github.com/loopfreeltd/Seismoscope-View">GitHub</a>
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
