@@ -617,7 +617,8 @@ export default {
       // into a 500 for the client: fall through to the KV path instead.
       if (env.CANDLE_COUNTER) {
         try {
-          const id = env.CANDLE_COUNTER.idFromName('global');
+          // 'global-v2' starts a fresh counter after the 2026-12-12 test-data reset.
+          const id = env.CANDLE_COUNTER.idFromName('global-v2');
           return await env.CANDLE_COUNTER.get(id).fetch(request);
         } catch (err) {
           console.error('CandleCounter unavailable; falling back to KV', err);
