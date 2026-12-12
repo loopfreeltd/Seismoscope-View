@@ -418,6 +418,7 @@ export default function App() {
           onLightCandle={handleLightCandle}
           onOpenShare={() => setIsShareModalOpen(true)}
           loading={loading}
+          source={source}
         />
       )}
 
@@ -508,7 +509,7 @@ export default function App() {
                     </button>
 
                     <span className="font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
-                      {source === 'usgs-live' ? 'USGS Live' : 'Offline Snapshot'} · {formatUtcClock(nowMs)} UTC
+                      {source === 'usgs-live' ? 'USGS Live' : 'Offline demo data'} · {formatUtcClock(nowMs)} UTC
                     </span>
                   </div>
 

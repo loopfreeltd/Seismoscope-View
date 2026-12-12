@@ -774,6 +774,7 @@ export function EarthGlobe({
     raycaster.layers.set(1);
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
+    let pointerDownType = 'mouse';
     let isPointerDown = false;
     let notifiedDragThisGesture = false;
     let lastHoverCheck = 0;
@@ -787,6 +788,7 @@ export function EarthGlobe({
 
     const onPointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
+      pointerDownType = e.pointerType;
       isPointerDown = true;
       notifiedDragThisGesture = false;
     };
@@ -795,7 +797,9 @@ export function EarthGlobe({
       isPointerDown = false;
       const dx = e.clientX - pointerDownPos.x;
       const dy = e.clientY - pointerDownPos.y;
-      if (Math.hypot(dx, dy) > 6) return;
+      // Fingers wander more than a mouse cursor; allow a wider tap tolerance.
+      const touchTap = pointerDownType === 'touch' || e.pointerType === 'touch';
+      if (Math.hypot(dx, dy) > (touchTap ? 12 : 6)) return;
 
       getCanvasPointer(e.clientX, e.clientY);
       raycaster.setFromCamera(pointer, camera);
@@ -1244,7 +1248,9 @@ export function EarthGlobe({
       }
 
       const hitMesh = new THREE.Mesh(hitGeo, hitMat);
-      hitMesh.scale.setScalar(eq.magnitude >= 5 ? 1.35 : 1.0);
+      // Generous invisible tap target: a finger cannot reliably land on the
+      // small visual core, and the pulsing ring is decorative only.
+      hitMesh.scale.setScalar((eq.magnitude >= 5 ? 1.35 : 1.0) * (isCompact ? 2.8 : 1.7));
       hitMesh.layers.set(1);
       hitMesh.userData.event = eq;
       markerGroup.add(hitMesh);

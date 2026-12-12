@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { EarthquakeEvent } from '../types/seismic';
 import { formatCoords, formatRelativeTime, SEVERITY_PALETTE } from '../utils/seismicPhysics';
@@ -40,6 +40,16 @@ export function EventFeedPanel({
   // Cap the initial render; "Show more" grows the list in pages so a 260-event
   // feed never mounts hundreds of rows at once on low-end hardware.
   const [visibleCount, setVisibleCount] = useState(120);
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  // Keep the row for a globe/marker selection visible in the feed.
+  useEffect(() => {
+    if (!selectedEventId) return;
+    const row = listRef.current?.querySelector<HTMLElement>(
+      `[data-event-id="${selectedEventId}"]`,
+    );
+    row?.scrollIntoView({ block: 'nearest' });
+  }, [selectedEventId]);
 
   return (
     <aside
@@ -103,7 +113,7 @@ export function EventFeedPanel({
       </div>
 
       {/* High-contrast scrollable event rows (Edit 2) */}
-      <div className="flex-1 overflow-y-auto cmd-scroll divide-y divide-slate-400/10">
+      <div ref={listRef} className="flex-1 overflow-y-auto cmd-scroll divide-y divide-slate-400/10">
         {loading && events.length === 0 ? (
           <div className="p-4 space-y-2.5">
             {Array.from({ length: 8 }).map((_, idx) => (
@@ -127,6 +137,7 @@ export function EventFeedPanel({
               <button
                 key={ev.id}
                 type="button"
+                data-event-id={ev.id}
                 onClick={() => onSelectEvent(ev)}
                 className={`w-full px-3.5 py-2.5 text-left flex items-center gap-3 transition-colors cursor-pointer focus-visible:outline-none focus-visible:bg-slate-800/70 ${
                   isSelected
