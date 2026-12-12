@@ -223,7 +223,7 @@ export function EventFeedPanel({
                 {selectedEvent.tsunami && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="text-amber-300 font-semibold">Tsunami Advisory</span>
+                    <span className="text-slate-300 font-medium">Tsunami zone</span>
                   </>
                 )}
               </div>

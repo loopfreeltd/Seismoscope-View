@@ -67,7 +67,10 @@ export function MobileCompanion({
   const [pickedId, setPickedId] = useState<string | null>(null);
   const pickedEvent = pickedId ? (events.find((e) => e.id === pickedId) ?? null) : null;
 
-  const majorAlert = events.find((e) => e.magnitude >= 5.0 || e.tsunami) ?? null;
+  // USGS lists an event as significant when its computed significance (sig)
+  // reaches 600; magnitude alone would flag every moderate M5.0. The USGS
+  // tsunami flag only marks tsunamigenic regions, not an issued advisory.
+  const majorAlert = events.find((e) => e.significance >= 600) ?? null;
 
   const handleCardSelect = (ev: EarthquakeEvent) => {
     onSelectEvent(ev);
@@ -217,7 +220,7 @@ export function MobileCompanion({
                   <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-semibold text-amber-200 truncate">
-                      M{majorAlert.magnitude.toFixed(1)} {majorAlert.tsunami ? 'Tsunami Advisory' : 'Significant Event'} · {majorAlert.regionShort}
+                      M{majorAlert.magnitude.toFixed(1)} Significant Event · {majorAlert.regionShort}
                     </div>
                     <div className="font-mono text-[11px] text-amber-200/75 tabular-nums">
                       {majorAlert.depthKm.toFixed(1)} km · {formatRelativeTime(majorAlert.time, nowMs)}
