@@ -453,11 +453,17 @@ export default {
         return jsonResponse({ error: 'Method not allowed' }, 405);
       }
       // Durable Object = serialized, atomic read-modify-write for counters.
+      // A transient DO failure (deploy rollover, storage hiccup) must not turn
+      // into a 500 for the client: fall through to the KV path instead.
       if (env.CANDLE_COUNTER) {
-        const id = env.CANDLE_COUNTER.idFromName('global');
-        return env.CANDLE_COUNTER.get(id).fetch(request);
+        try {
+          const id = env.CANDLE_COUNTER.idFromName('global');
+          return await env.CANDLE_COUNTER.get(id).fetch(request);
+        } catch (err) {
+          console.error('CandleCounter unavailable; falling back to KV', err);
+        }
       }
-      // Fallback for environments without the DO binding (non-atomic KV).
+      // Fallback when the DO binding is absent or temporarily unavailable.
       if (request.method === 'GET') {
         return handleGetCandles(request, env);
       }
