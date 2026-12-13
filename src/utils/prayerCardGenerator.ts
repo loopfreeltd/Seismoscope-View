@@ -1,5 +1,6 @@
 import type { EarthquakeEvent } from '../types/seismic';
 import { formatCoords } from './seismicPhysics';
+import { translate } from '../i18n';
 
 export interface PrayerShareAssets {
   dataUrl: string;
@@ -8,6 +9,23 @@ export interface PrayerShareAssets {
   shareUrl: string;
   xIntentUrl: string;
   fileName: string;
+}
+
+function canvasFontFamily(locale: string): string {
+  switch (locale) {
+    case 'zh-CN':
+      return '"SZN SC", "Noto Sans SC", "Plus Jakarta Sans", sans-serif';
+    case 'zh-TW':
+      return '"SZN TC", "Noto Sans TC", "Plus Jakarta Sans", sans-serif';
+    case 'ja':
+      return '"SZN JP", "Noto Sans JP", "Plus Jakarta Sans", sans-serif';
+    case 'ko':
+      return '"SZN KR", "Noto Sans KR", "Plus Jakarta Sans", sans-serif';
+    case 'hi':
+      return '"SZN Devanagari", "Noto Sans Devanagari", "Plus Jakarta Sans", sans-serif';
+    default:
+      return '"Plus Jakarta Sans", -apple-system, sans-serif';
+  }
 }
 
 function sanitizeHashtag(region: string): string {
@@ -21,46 +39,77 @@ function sanitizeHashtag(region: string): string {
   return cleaned || 'EarthquakeRelief';
 }
 
+function ellipsize(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let line = `${text.slice(0, -2)}…`;
+  while (ctx.measureText(line).width > maxWidth && line.length > 2) {
+    line = `${line.slice(0, -2)}…`;
+  }
+  return line;
+}
+
 function wrapTextLines(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
   maxLines: number,
 ): string[] {
-  const words = text.split(/\s+/);
+  // CJK text has no spaces: wrap per character instead of per word.
+  const isCjk = /[぀-ヿ㐀-鿿가-힯]/.test(text);
+  const words = isCjk ? Array.from(text) : text.split(/\s+/);
+  const joiner = isCjk ? '' : ' ';
   const lines: string[] = [];
-  let current = '';
+  let index = 0;
 
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      current = candidate;
-    } else {
-      if (current) lines.push(current);
-      current = word;
-      if (lines.length === maxLines - 1) break;
+  while (index < words.length && lines.length < maxLines) {
+    const isLastLine = lines.length === maxLines - 1;
+    let line = words[index];
+    index += 1;
+    // Fill the line greedily; on the last allowed line, keep appending until
+    // the next word would overflow, then ellipsize the remainder.
+    while (index < words.length) {
+      const candidate = `${line}${joiner}${words[index]}`;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        line = candidate;
+        index += 1;
+      } else {
+        break;
+      }
     }
+    lines.push(
+      isLastLine && index < words.length
+        ? ellipsize(ctx, `${line}…`, maxWidth)
+        : ellipsize(ctx, line, maxWidth),
+    );
   }
-  if (current && lines.length < maxLines) {
-    let finalLine = current;
-    while (ctx.measureText(finalLine).width > maxWidth && finalLine.length > 4) {
-      finalLine = `${finalLine.slice(0, -2)}…`;
-    }
-    lines.push(finalLine);
-  }
+
   return lines;
 }
 
-export function buildPrayerShareCopy(event: EarthquakeEvent, globalTotal: number): string {
+export function buildPrayerShareCopy(
+  event: EarthquakeEvent,
+  globalTotal: number,
+  locale = 'en',
+): string {
   const mag = event.magnitude.toFixed(1);
   const location = event.regionShort || event.place;
   const tag = sanitizeHashtag(location);
   const countPhrase =
     globalTotal > 1
-      ? `${globalTotal.toLocaleString()} people worldwide`
-      : 'others around the world';
+      ? translate(locale, '{count} people worldwide', {
+          count: globalTotal.toLocaleString(locale),
+        })
+      : translate(locale, 'others around the world');
 
-  return `A magnitude ${mag} earthquake struck ${location} in the last 24 hours. I just lit a white candle in solidarity with everyone affected. Join ${countPhrase} in sending strength and prayers for safety. #PrayFor${tag} #Earthquake #Seismoscope`;
+  return translate(
+    locale,
+    'A magnitude {mag} earthquake struck {location} in the last 24 hours. I just lit a white candle in solidarity with everyone affected. Join {count} in sending strength and prayers for safety. #PrayFor{tag} #Earthquake #Seismoscope',
+    { mag, location, count: countPhrase, tag },
+  );
 }
 
 export function buildXShareUrl(text: string, appUrl: string): string {
@@ -75,6 +124,7 @@ export async function generatePrayerShareAssets(
   event: EarthquakeEvent,
   globalTotal: number,
   appUrl: string,
+  locale = 'en',
 ): Promise<PrayerShareAssets> {
   const width = 1200;
   const height = 675;
@@ -83,7 +133,19 @@ export async function generatePrayerShareAssets(
   canvas.height = height;
   const ctx = canvas.getContext('2d');
 
-  const shareText = buildPrayerShareCopy(event, globalTotal);
+  const family = canvasFontFamily(locale);
+  if (typeof document !== 'undefined' && document.fonts?.load) {
+    // Include every weight the card draws with, and a locale sample string so
+    // unicode-range subsets (e.g. Vietnamese) actually resolve before drawing.
+    const sample = 'Seismoscope 0123 地震 ế';
+    await Promise.all(
+      ['400 16px', '500 16px', '600 16px', '700 16px'].map((spec) =>
+        document.fonts.load(`${spec} ${family}`, sample).catch(() => null),
+      ),
+    );
+  }
+
+  const shareText = buildPrayerShareCopy(event, globalTotal, locale);
   const xIntentUrl = buildXShareUrl(shareText, appUrl);
   const slug = (event.regionShort || 'earthquake')
     .toLowerCase()
@@ -419,8 +481,14 @@ export async function generatePrayerShareAssets(
 
   // Eyebrow header
   ctx.fillStyle = '#94a3b8';
-  ctx.font = '600 15px "JetBrains Mono", monospace';
-  ctx.fillText('GLOBAL SEISMIC VIGIL  ·  SEISMOSCOPE', leftX, 94);
+  ctx.font = `600 15px ${family}`;
+  const eyebrow = wrapTextLines(
+    ctx,
+    translate(locale, 'GLOBAL SEISMIC VIGIL  ·  SEISMOSCOPE'),
+    600,
+    1,
+  )[0];
+  ctx.fillText(eyebrow ?? '', leftX, 94);
 
   // Magnitude pill badge
   const magText = `M ${event.magnitude.toFixed(1)}`;
@@ -433,23 +501,31 @@ export async function generatePrayerShareAssets(
   ctx.stroke();
 
   ctx.fillStyle = '#fca5a5';
-  ctx.font = '700 24px "JetBrains Mono", monospace';
+  ctx.font = `700 24px ${family}`;
   ctx.fillText(magText, leftX + 20, 153);
 
   // Event UTC date & coordinates
   const evDate = new Date(event.time);
-  const dateLabel = `${evDate.toUTCString().slice(5, 22)} UTC`;
+  const dateLabel = `${new Intl.DateTimeFormat(locale, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'UTC',
+  }).format(evDate)} UTC`;
   ctx.fillStyle = '#cbd5e1';
-  ctx.font = '500 16px "JetBrains Mono", monospace';
+  ctx.font = `500 16px ${family}`;
   ctx.fillText(`${dateLabel}  ·  ${formatCoords(event.latitude, event.longitude)}`, leftX + 126, 151);
 
   // Main Headline
   ctx.fillStyle = '#fbbf24';
-  ctx.font = '500 26px "Plus Jakarta Sans", -apple-system, sans-serif';
-  ctx.fillText('Standing in solidarity with', leftX, 232);
+  ctx.font = `500 26px ${family}`;
+  ctx.fillText(translate(locale, 'Standing in solidarity with'), leftX, 232);
 
   ctx.fillStyle = '#f8fafc';
-  ctx.font = '700 50px "Plus Jakarta Sans", -apple-system, sans-serif';
+  ctx.font = `700 50px ${family}`;
   const regionLines = wrapTextLines(ctx, event.regionShort || event.place, 640, 2);
   regionLines.forEach((line, i) => {
     ctx.fillText(line, leftX, 294 + i * 60);
@@ -457,8 +533,14 @@ export async function generatePrayerShareAssets(
 
   const subY = 294 + regionLines.length * 60 + 18;
   ctx.fillStyle = '#94a3b8';
-  ctx.font = '400 21px "Plus Jakarta Sans", -apple-system, sans-serif';
-  ctx.fillText('A white candle has been lit for everyone affected.', leftX, subY);
+  ctx.font = `400 21px ${family}`;
+  const subLines = wrapTextLines(
+    ctx,
+    translate(locale, 'A white candle has been lit for everyone affected.'),
+    600,
+    regionLines.length > 1 ? 1 : 2,
+  );
+  subLines.forEach((line, i) => ctx.fillText(line, leftX, subY + i * 28));
 
   // Hairline divider
   const divY = 468;
@@ -471,18 +553,25 @@ export async function generatePrayerShareAssets(
 
   // Global lit count stat
   ctx.fillStyle = '#fef3c7';
-  ctx.font = '700 44px "JetBrains Mono", monospace';
-  ctx.fillText(Math.max(globalTotal, 1).toLocaleString(), leftX, divY + 62);
+  ctx.font = `700 44px ${family}`;
+  ctx.fillText(Math.max(globalTotal, 1).toLocaleString(locale), leftX, divY + 62);
 
   ctx.fillStyle = '#94a3b8';
-  ctx.font = '600 14px "JetBrains Mono", monospace';
-  ctx.fillText('WHITE CANDLES LIT WORLDWIDE', leftX, divY + 90);
+  ctx.font = `600 14px ${family}`;
+  const litLabel = wrapTextLines(ctx, translate(locale, 'WHITE CANDLES LIT WORLDWIDE'), 600, 1)[0];
+  ctx.fillText(litLabel ?? '', leftX, divY + 90);
 
   // Bottom App URL bar
   const cleanHost = appUrl.replace(/^https?:\/\//, '');
   ctx.fillStyle = '#64748b';
-  ctx.font = '500 15px "JetBrains Mono", monospace';
-  ctx.fillText(`Light a candle: ${cleanHost}`, leftX, height - 48);
+  ctx.font = `500 15px ${family}`;
+  const footerLine = wrapTextLines(
+    ctx,
+    translate(locale, 'Light a candle: {host}', { host: cleanHost }),
+    600,
+    1,
+  )[0];
+  ctx.fillText(footerLine ?? '', leftX, height - 48);
 
   const dataUrl = canvas.toDataURL('image/png');
   const blob = await new Promise<Blob | null>((resolve) => {

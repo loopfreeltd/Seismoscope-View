@@ -29,6 +29,9 @@ import {
 } from './utils/seismicPhysics';
 import { EarthGlobe, type EarthRenderMode } from './components/EarthGlobe';
 import { useMediaQuery } from './hooks/useMediaQuery';
+import { I18nProvider, useI18n } from './i18n';
+import { LOCALES, pathForLocale } from './i18n/locales';
+import { rememberLocale } from './i18n/boot';
 import { TimeScrubber } from './components/TimeScrubber';
 import { EventFeedPanel, type MinMagFilter } from './components/EventFeedPanel';
 import { BottomSeismograph } from './components/BottomSeismograph';
@@ -52,10 +55,20 @@ const PRAYER_QUAKE_THRESHOLD = 6.0;
 const MAJOR_PATROL_DWELL_MS = 30_000;
 
 export default function App() {
+  const { t, locale, info, formatNumber } = useI18n();
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement | null>(null);
+  const langTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [timeframe, setTimeframe] = useState<FeedTimeframe>('all_day');
   // Mount only the globe for the viewport that is actually visible (each globe
   // owns a WebGL context + full texture set; mounting both can crash mobile).
   const isDesktop = useMediaQuery('(min-width: 768px)');
+
+  // Keep <html lang> aligned with what is actually rendered: mobile is
+  // English-only even when the page booted in another language.
+  useEffect(() => {
+    document.documentElement.lang = isDesktop ? info.htmlLang : 'en';
+  }, [isDesktop, info.htmlLang]);
 
   const [events, setEvents] = useState<EarthquakeEvent[]>([]);
   const [todayEvents, setTodayEvents] = useState<EarthquakeEvent[]>([]);
@@ -288,6 +301,31 @@ export default function App() {
     return () => window.clearInterval(timerId);
   }, [isPatrolActive, majorPatrolQueue.length, patrolSignature]);
 
+  // Close the language menu on Escape or a click outside its wrapper.
+  useEffect(() => {
+    if (!langMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLangMenuOpen(false);
+        // The option that had focus is about to unmount; return focus to the
+        // trigger instead of letting it fall to <body>.
+        langTriggerRef.current?.focus();
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest('[data-lang-menu]')) setLangMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    // Move focus to the selected language so the listbox is keyboard-usable.
+    const selected = langMenuRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    selected?.focus();
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [langMenuOpen]);
+
   // Qualification threshold for the prayer vigil. The URL override still allows
   // raising it for QA without a rebuild (e.g. ?prayerThreshold=6).
   const prayerThreshold = useMemo(() => {
@@ -421,27 +459,29 @@ export default function App() {
       {/* MOBILE COMPANION VIEW (< 768px)                                   */}
       {/* ================================================================= */}
       {!isDesktop && (
-        <MobileCompanion
-          events={filteredEvents}
-          selectedEvent={selectedEvent}
-          stationLinks={stationLinks}
-          activeStationIndex={activeStationIndex}
-          onSelectStationIndex={setActiveStationIndex}
-          onSelectEvent={handleSelectEvent}
-          onUserInteract={handleUserGlobeInteract}
-          autoRotate={autoRotate && !isPatrolActive}
-          earthMode={earthMode}
-          onChangeEarthMode={setEarthMode}
-          focusNonce={focusNonce}
-          resetNonce={resetNonce}
-          nowMs={nowMs}
-          todayPrayerEvent={todayMajorPrayerEvent}
-          candleStatus={candleStatus}
-          onLightCandle={handleLightCandle}
-          onOpenShare={() => setIsShareModalOpen(true)}
-          loading={loading}
-          source={source}
-        />
+        <I18nProvider locale="en">
+          <MobileCompanion
+            events={filteredEvents}
+            selectedEvent={selectedEvent}
+            stationLinks={stationLinks}
+            activeStationIndex={activeStationIndex}
+            onSelectStationIndex={setActiveStationIndex}
+            onSelectEvent={handleSelectEvent}
+            onUserInteract={handleUserGlobeInteract}
+            autoRotate={autoRotate && !isPatrolActive}
+            earthMode={earthMode}
+            onChangeEarthMode={setEarthMode}
+            focusNonce={focusNonce}
+            resetNonce={resetNonce}
+            nowMs={nowMs}
+            todayPrayerEvent={todayMajorPrayerEvent}
+            candleStatus={candleStatus}
+            onLightCandle={handleLightCandle}
+            onOpenShare={() => setIsShareModalOpen(true)}
+            loading={loading}
+            source={source}
+          />
+        </I18nProvider>
       )}
 
       {/* ================================================================= */}
@@ -523,24 +563,24 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => loadFeed(timeframe, true)}
-                      title="Refresh USGS live feed"
-                      aria-label="Refresh USGS live feed"
+                      title={t('Refresh USGS live feed')}
+                      aria-label={t('Refresh USGS live feed')}
                       className="w-7 h-7 rounded-lg cmd-tile flex items-center justify-center text-slate-400 hover:text-cyan-200 transition-colors cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-cyan-300' : ''}`} />
                     </button>
 
                     <span className="font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
-                      {source === 'usgs-live' ? 'USGS Live' : 'Offline demo data'} · {formatUtcClock(nowMs)} UTC
+                      {t(source === 'usgs-live' ? 'USGS Live' : 'Offline demo data')} · {formatUtcClock(nowMs)} UTC
                     </span>
                   </div>
 
                   {/* Compact Top-Left Stat Tiles with large monospaced numerals */}
                   {!zenMode && (
                     <div className="grid grid-cols-4 gap-2">
-                      <StatTile label="Active Events" value={stats.activeCount.toString()} />
+                      <StatTile label={t('Active Events')} value={formatNumber(stats.activeCount)} />
                       <StatTile
-                        label="Peak Mag"
+                        label={t('Peak Mag')}
                         value={stats.peakMag > 0 ? stats.peakMag.toFixed(1) : '--'}
                         accent={
                           stats.peakMag >= 6
@@ -551,13 +591,15 @@ export default function App() {
                         }
                       />
                       <StatTile
-                        label="Max Depth"
-                        value={stats.maxDepth > 0 ? `${Math.round(stats.maxDepth)}` : '--'}
+                        label={t('Max Depth')}
+                        value={
+                          stats.maxDepth > 0 ? formatNumber(Math.round(stats.maxDepth)) : '--'
+                        }
                         unit="km"
                       />
                       <StatTile
-                        label="GSN Stations"
-                        value={GLOBAL_SEISMIC_STATIONS.length.toString()}
+                        label={t('GSN Stations')}
+                        value={formatNumber(GLOBAL_SEISMIC_STATIONS.length)}
                       />
                     </div>
                   )}
@@ -570,11 +612,11 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleTogglePatrol}
-                      title={
+                      title={t(
                         isPatrolActive
                           ? 'Auto-focusing M≥6.0 events (30s each). Click or drag globe for manual control.'
-                          : 'Resume automatic M≥6.0 focus patrol (highest magnitude first, 30s each)'
-                      }
+                          : 'Resume automatic M≥6.0 focus patrol (highest magnitude first, 30s each).',
+                      )}
                       className={`h-8 px-2.5 rounded-lg cmd-tile text-[11px] font-mono tabular-nums flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         isPatrolActive
                           ? 'text-red-200 border-red-400/45 bg-red-500/15'
@@ -584,8 +626,11 @@ export default function App() {
                       <Radar className="w-3.5 h-3.5" />
                       <span>
                         {isPatrolActive
-                          ? `M6+ Auto ${Math.min(patrolIndex + 1, majorPatrolQueue.length)}/${majorPatrolQueue.length}`
-                          : 'M6+ Auto'}
+                          ? t('M6+ Auto {current}/{total}', {
+                              current: Math.min(patrolIndex + 1, majorPatrolQueue.length),
+                              total: majorPatrolQueue.length,
+                            })
+                          : t('M6+ Auto')}
                       </span>
                     </button>
                   )}
@@ -593,7 +638,7 @@ export default function App() {
                   {/* One-click Earth Mode Switcher: Night Orbital / Real Day-Night */}
                   <div
                     role="group"
-                    aria-label="Earth rendering mode"
+                    aria-label={t('Earth rendering mode')}
                     className="h-8 p-0.5 rounded-lg cmd-tile flex items-center gap-0.5"
                   >
                     <button
@@ -606,7 +651,7 @@ export default function App() {
                       }`}
                     >
                       <Moon className="w-3 h-3" />
-                      <span>Night</span>
+                      <span>{t('Night')}</span>
                     </button>
                     <button
                       type="button"
@@ -618,14 +663,14 @@ export default function App() {
                       }`}
                     >
                       <Sun className="w-3 h-3" />
-                      <span>Day-Night</span>
+                      <span>{t('Day-Night')}</span>
                     </button>
                   </div>
 
                   <button
                     type="button"
                     onClick={handleToggleCameraMode}
-                    title={cameraMode === 'closeup' ? 'Switch to global overview' : 'Hero close-up on selected epicenter'}
+                    title={t(cameraMode === 'closeup' ? 'Switch to global overview' : 'Hero close-up on selected epicenter')}
                     className={`h-8 px-3 rounded-lg cmd-tile text-[11px] font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       cameraMode === 'closeup'
                         ? 'text-cyan-200 border-cyan-400/45 bg-cyan-500/15'
@@ -633,14 +678,14 @@ export default function App() {
                     }`}
                   >
                     {cameraMode === 'closeup' ? <Globe className="w-3.5 h-3.5" /> : <Crosshair className="w-3.5 h-3.5" />}
-                    <span>{cameraMode === 'closeup' ? 'Global View' : 'Hero Close-Up'}</span>
+                    <span>{t(cameraMode === 'closeup' ? 'Global View' : 'Hero Close-Up')}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setShowGrid((g) => !g)}
-                    title={showGrid ? 'Hide coordinate grid' : 'Show lat/lon coordinate grid'}
-                    aria-label={showGrid ? 'Hide coordinate grid' : 'Show lat/lon coordinate grid'}
+                    title={t(showGrid ? 'Hide coordinate grid' : 'Show lat/lon coordinate grid')}
+                    aria-label={t(showGrid ? 'Hide coordinate grid' : 'Show lat/lon coordinate grid')}
                     className={`w-8 h-8 rounded-lg cmd-tile flex items-center justify-center transition-colors cursor-pointer ${
                       showGrid ? 'text-cyan-300 border-cyan-400/45 bg-cyan-500/15' : 'text-slate-400 hover:text-slate-200'
                     }`}
@@ -651,8 +696,8 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setAutoRotate((r) => !r)}
-                    title={autoRotate ? 'Pause globe rotation' : 'Resume globe rotation'}
-                    aria-label={autoRotate ? 'Pause globe rotation' : 'Resume globe rotation'}
+                    title={t(autoRotate ? 'Pause globe rotation' : 'Resume globe rotation')}
+                    aria-label={t(autoRotate ? 'Pause globe rotation' : 'Resume globe rotation')}
                     className={`w-8 h-8 rounded-lg cmd-tile flex items-center justify-center transition-colors cursor-pointer ${
                       autoRotate && !isPatrolActive ? 'text-cyan-300' : 'text-slate-400 hover:text-slate-200'
                     }`}
@@ -663,8 +708,8 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleResetView}
-                    title="Reset camera angle"
-                    aria-label="Reset camera angle"
+                    title={t('Reset camera angle')}
+                    aria-label={t('Reset camera angle')}
                     className="w-8 h-8 rounded-lg cmd-tile flex items-center justify-center text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -673,21 +718,104 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setZenMode((z) => !z)}
-                    title="Toggle Zen Mode (H)"
-                    aria-label={zenMode ? 'Show dashboard panels' : 'Hide dashboard panels'}
+                    title={t('Toggle Zen Mode (H)')}
+                    aria-label={t(zenMode ? 'Show dashboard panels' : 'Hide dashboard panels')}
                     className="w-8 h-8 rounded-lg cmd-tile flex items-center justify-center text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
                   >
                     {zenMode ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                   </button>
 
                   <a
-                    href="/about"
-                    title="About Seismoscope"
-                    aria-label="About Seismoscope"
+                    href={info.slug ? `/${info.slug}/about` : '/about'}
+                    title={t('About Seismoscope')}
+                    aria-label={t('About Seismoscope')}
                     className="w-8 h-8 rounded-lg cmd-tile flex items-center justify-center text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
                   >
                     <Info className="w-3.5 h-3.5" />
                   </a>
+
+                  <div data-lang-menu className="relative">
+                    <button
+                      ref={langTriggerRef}
+                      type="button"
+                      onClick={() => setLangMenuOpen((open) => !open)}
+                      title={t('Change language')}
+                      aria-label={t('Change language')}
+                      aria-haspopup="listbox"
+                      aria-expanded={langMenuOpen}
+                      aria-controls="language-menu"
+                      className={`w-8 h-8 rounded-lg cmd-tile flex items-center justify-center font-mono text-[9px] leading-none tracking-tight whitespace-nowrap font-medium transition-colors cursor-pointer ${
+                        langMenuOpen ? 'text-cyan-200 border-cyan-400/45 bg-cyan-500/15' : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {info.short}
+                    </button>
+
+                    {langMenuOpen && (
+                      <div
+                        id="language-menu"
+                        ref={langMenuRef}
+                        role="listbox"
+                        aria-label={t('Language')}
+                        onKeyDown={(e) => {
+                          const items = Array.from(
+                            langMenuRef.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [],
+                          );
+                          const index = items.indexOf(document.activeElement as HTMLElement);
+                          if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            items[(index + 1) % items.length]?.focus();
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            items[(index - 1 + items.length) % items.length]?.focus();
+                          } else if (e.key === 'Home') {
+                            e.preventDefault();
+                            items[0]?.focus();
+                          } else if (e.key === 'End') {
+                            e.preventDefault();
+                            items[items.length - 1]?.focus();
+                          } else if (e.key === 'Tab') {
+                            // Dismiss the popup and keep focus on the trigger;
+                            // the next Tab moves on from there.
+                            e.preventDefault();
+                            setLangMenuOpen(false);
+                            langTriggerRef.current?.focus();
+                          }
+                        }}
+                        className="absolute right-0 top-full mt-1.5 z-50 w-52 max-h-[60vh] overflow-y-auto cmd-scroll cmd-panel-dark rounded-xl border border-slate-400/15 p-1.5 shadow-2xl"
+                      >
+                        {LOCALES.map((option) => {
+                          const active = option.code === locale;
+                          return (
+                            <button
+                              key={option.code}
+                              type="button"
+                              role="option"
+                              aria-selected={active}
+                              onClick={() => {
+                                rememberLocale(option.code);
+                                window.location.assign(
+                                  pathForLocale(option.code) +
+                                    window.location.search +
+                                    window.location.hash,
+                                );
+                              }}
+                              className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-cyan-500/15 text-cyan-200'
+                                  : 'text-slate-300 hover:bg-slate-500/10 hover:text-slate-100'
+                              }`}
+                            >
+                              <span className="text-xs font-medium truncate">{option.native}</span>
+                              <span className={`font-mono text-[9.5px] shrink-0 ${active ? 'text-cyan-300' : 'text-slate-500'}`}>
+                                {option.short}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -758,11 +886,13 @@ export default function App() {
       {/* Prayer Tribute Share Modal (Desktop + Mobile) */}
       {isShareModalOpen && todayMajorPrayerEvent && (
         <Suspense fallback={null}>
-          <PrayerShareModal
-            event={todayMajorPrayerEvent}
-            globalTotal={candleStatus.globalTotal}
-            onClose={() => setIsShareModalOpen(false)}
-          />
+          <I18nProvider locale={isDesktop ? locale : 'en'}>
+            <PrayerShareModal
+              event={todayMajorPrayerEvent}
+              globalTotal={candleStatus.globalTotal}
+              onClose={() => setIsShareModalOpen(false)}
+            />
+          </I18nProvider>
         </Suspense>
       )}
     </main>

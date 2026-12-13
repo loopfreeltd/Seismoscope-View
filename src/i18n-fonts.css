@@ -1,0 +1,74 @@
+/* Self-hosted, subsetted Noto Sans faces for the non-Latin locales.
+   Subsets are generated from the site's own strings (UI messages, content
+   pages, native language names); bump the -vN suffix when regenerating so
+   the long-lived /fonts/ cache picks up the new file. */
+@font-face {
+  font-family: 'SZN SC';
+  src: url('/fonts/i18n/noto-sans-sc-v2.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SZN TC';
+  src: url('/fonts/i18n/noto-sans-tc-v2.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SZN JP';
+  src: url('/fonts/i18n/noto-sans-jp-v2.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SZN KR';
+  src: url('/fonts/i18n/noto-sans-kr-v2.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SZN Devanagari';
+  src: url('/fonts/i18n/noto-sans-devanagari-v2.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* Vietnamese subset for the existing Plus Jakarta Sans family. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('/fonts/i18n/plus-jakarta-vietnamese-v2.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+
+/* Mono stays mono: the Latin face renders numbers and Latin labels, with the
+   locale face as the fallback for any CJK glyphs that appear inside it. */
+html[lang='zh-CN'] {
+  --font-sans: 'SZN SC', 'Plus Jakarta Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SZN SC', monospace;
+}
+
+html[lang='zh-TW'] {
+  --font-sans: 'SZN TC', 'Plus Jakarta Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SZN TC', monospace;
+}
+
+html[lang='ja'] {
+  --font-sans: 'SZN JP', 'Plus Jakarta Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SZN JP', monospace;
+}
+
+html[lang='ko'] {
+  --font-sans: 'SZN KR', 'Plus Jakarta Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SZN KR', monospace;
+}
+
+html[lang='hi'] {
+  --font-sans: 'SZN Devanagari', 'Plus Jakarta Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SZN Devanagari', monospace;
+}

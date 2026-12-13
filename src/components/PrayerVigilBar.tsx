@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Share2 } from 'lucide-react';
 import type { EarthquakeEvent } from '../types/seismic';
 import type { CandleStatus } from '../services/candleService';
+import { useI18n } from '../i18n';
 
 interface PrayerVigilBarProps {
   event: EarthquakeEvent;
@@ -25,6 +26,7 @@ export function PrayerVigilBar({
   onOpenShare,
   compact = false,
 }: PrayerVigilBarProps) {
+  const { t, formatNumber } = useI18n();
   const [notice, setNotice] = useState<string | null>(null);
   const [justLit, setJustLit] = useState(false);
   const [lighting, setLighting] = useState(false);
@@ -35,9 +37,9 @@ export function PrayerVigilBar({
     if (lighting) return;
     if (!candleStatus.canLight) {
       if (candleStatus.blockReason === 'already-lit-event') {
-        setNotice('Already lit for this earthquake');
+        setNotice(t('Already lit for this earthquake'));
       } else if (candleStatus.blockReason === 'already-lit-today') {
-        setNotice('1 candle per day — your candle is already burning today');
+        setNotice(t('1 candle per day — your candle is already burning today'));
       }
       window.setTimeout(() => setNotice(null), 3800);
       return;
@@ -48,7 +50,7 @@ export function PrayerVigilBar({
       const ok = await onLightCandle();
       if (ok) {
         setJustLit(true);
-        setNotice('White candle lit in solidarity');
+        setNotice(t('White candle lit in solidarity'));
         window.setTimeout(() => setNotice(null), 4000);
       }
     } finally {
@@ -59,12 +61,12 @@ export function PrayerVigilBar({
   const helperCopy =
     notice ??
     (isLitVisual
-      ? 'Your candle is burning'
-      : 'Click the white candle to pray');
+      ? t('Your candle is burning')
+      : t('Click the white candle to pray'));
 
   return (
     <section
-      aria-label="Earthquake prayer vigil"
+      aria-label={t('Earthquake prayer vigil')}
       className={`pointer-events-auto relative mx-auto bg-transparent border border-white/[0.14] ${
         compact
           ? 'w-full max-w-none rounded-none border-x-0 pl-3 pr-3 py-2'
@@ -82,14 +84,14 @@ export function PrayerVigilBar({
           {/* LEFT: total candles lit worldwide */}
           <div className="shrink-0 flex flex-col">
             <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-amber-200/80 whitespace-nowrap">
-              Global Lit
+              {t('Global Lit')}
             </span>
             <span
               className={`mt-0.5 font-mono font-bold tabular-nums leading-none tracking-tight transition-colors ${
                 compact ? 'text-xl' : 'text-[26px]'
               } ${isLitVisual ? 'text-amber-100' : 'text-white'}`}
             >
-              {candleStatus.globalTotal.toLocaleString()}
+              {formatNumber(candleStatus.globalTotal)}
             </span>
           </div>
 
@@ -124,10 +126,10 @@ export function PrayerVigilBar({
           disabled={lighting}
           aria-label={
             isLitVisual
-              ? 'White candle lit'
+              ? t('White candle lit')
               : candleStatus.canLight
-                ? `Light a white candle for ${event.regionShort || event.place}`
-                : 'Daily candle limit reached'
+                ? t('Light a white candle for {place}', { place: event.regionShort || event.place })
+                : t('Daily candle limit reached')
           }
           className={`group relative shrink-0 flex items-center gap-2 px-2.5 py-1 rounded-xl border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-300/70 disabled:opacity-60 disabled:cursor-wait ${
             isLitVisual
@@ -155,13 +157,13 @@ export function PrayerVigilBar({
               }`}
             >
               {isLitVisual
-                ? 'Candle Lit'
+                ? t('Candle Lit')
                 : candleStatus.canLight
-                  ? 'Light Candle'
-                  : 'Lit Today'}
+                  ? t('Light Candle')
+                  : t('Lit Today')}
             </span>
             <span className="font-mono text-[9px] text-slate-300/75 whitespace-nowrap">
-              {isLitVisual ? 'In solidarity' : candleStatus.canLight ? 'Click to ignite' : '1 / day'}
+              {isLitVisual ? t('In solidarity') : candleStatus.canLight ? t('Click to ignite') : t('1 / day')}
             </span>
           </div>
 
@@ -172,14 +174,14 @@ export function PrayerVigilBar({
         <button
           type="button"
           onClick={onOpenShare}
-          title="Generate prayer card and share on X"
-          aria-label="Share prayer vigil on X"
+          title={t('Generate prayer card and share on X')}
+          aria-label={t('Share prayer vigil on X')}
           className={`shrink-0 self-stretch flex items-center justify-center gap-1 rounded-xl border border-white/16 bg-transparent hover:bg-white/10 hover:border-amber-200/45 font-medium text-slate-200 hover:text-amber-100 transition-colors cursor-pointer whitespace-nowrap ${
             compact ? 'px-2 text-[11px]' : 'px-3 text-xs'
           }`}
         >
           <Share2 className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-          <span>Share</span>
+          <span>{t('Share')}</span>
         </button>
         </div>
       </div>

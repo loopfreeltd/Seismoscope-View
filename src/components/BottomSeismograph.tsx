@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Activity, Maximize2 } from 'lucide-react';
 import type { EarthquakeEvent, StationLink } from '../types/seismic';
 import { evaluateSeismicTraces, formatUtcClock, hashSeed } from '../utils/seismicPhysics';
+import { useI18n } from '../i18n';
 
 interface BottomSeismographProps {
   selectedEvent: EarthquakeEvent | null;
@@ -16,6 +17,7 @@ export function BottomSeismograph({
   onExpandSpectrum,
   isSpectrumOpen,
 }: BottomSeismographProps) {
+  const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const velocityReadoutRef = useRef<HTMLSpanElement | null>(null);
 
@@ -174,7 +176,7 @@ export function BottomSeismograph({
         <div className="text-[11px] text-slate-400 truncate">
           {primaryStationLink
             ? `${primaryStationLink.station.name} · ${Math.round(primaryStationLink.distanceKm)} km`
-            : 'Global Broadband Stream'}
+            : t('Global Broadband Stream')}
         </div>
       </div>
 
@@ -195,7 +197,7 @@ export function BottomSeismograph({
           }`}
         >
           <Maximize2 className="w-3.5 h-3.5" />
-          <span>{isSpectrumOpen ? 'Hide Spectrum' : 'Spectrum Lab'}</span>
+          <span>{t(isSpectrumOpen ? 'Hide Spectrum' : 'Spectrum Lab')}</span>
         </button>
       </div>
     </div>

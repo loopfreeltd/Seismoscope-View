@@ -10,6 +10,7 @@ import {
   latLonToVec3,
 } from '../utils/earthGeometry';
 import { GLOBAL_SEISMIC_STATIONS, SEVERITY_PALETTE } from '../utils/seismicPhysics';
+import { useI18n } from '../i18n';
 
 export type EarthRenderMode = 'night' | 'day-night';
 
@@ -158,6 +159,7 @@ export function EarthGlobe({
   showGrid = false,
   isCompact = false,
 }: EarthGlobeProps) {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [hoveredInfo, setHoveredInfo] = useState<{
     event: EarthquakeEvent;
@@ -1424,19 +1426,19 @@ export function EarthGlobe({
       <div
         ref={containerRef}
         className="w-full h-full cursor-grab active:cursor-grabbing"
-        aria-label="Interactive photorealistic 3D satellite Earth globe"
+        aria-label={t('Interactive photorealistic 3D satellite Earth globe')}
       />
 
       {contextLost && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#04070d]/90 text-slate-300 text-sm">
-          <span>Restoring 3D globe rendering context...</span>
+          <span>{t('Restoring 3D globe rendering context...')}</span>
           {contextTimeout && (
             <button
               type="button"
               onClick={() => window.location.reload()}
               className="px-3.5 py-1.5 rounded-md border border-slate-400/25 text-xs hover:bg-white/10 cursor-pointer"
             >
-              Reload page
+              {t('Reload page')}
             </button>
           )}
         </div>
@@ -1444,7 +1446,7 @@ export function EarthGlobe({
 
       {renderError && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#04070d] px-6 text-center text-slate-400 text-xs">
-          3D globe is unavailable on this device. Seismic data below is still live.
+          {t('3D globe is unavailable on this device. Seismic data below is still live.')}
         </div>
       )}
 
@@ -1468,7 +1470,7 @@ export function EarthGlobe({
             </span>
           </div>
           <div className="font-mono text-[11px] text-slate-400 tabular-nums mt-0.5">
-            {hoveredInfo.event.depthKm.toFixed(1)} km · {SEVERITY_PALETTE[hoveredInfo.event.severity].label}
+            {hoveredInfo.event.depthKm.toFixed(1)} km · {t(SEVERITY_PALETTE[hoveredInfo.event.severity].label)}
           </div>
         </div>
       )}

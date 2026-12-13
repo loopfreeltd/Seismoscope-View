@@ -9,3 +9,5 @@ coverage/
 .wrangler/
 .aistudio/
 docs/seo-optimization-plan.md
+docs/cloudflare-cost-model.md
+docs/i18n-requirements.md

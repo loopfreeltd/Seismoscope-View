@@ -1,23 +1,67 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://seismoscope.live/</loc>
+    <loc>https://seismoscope.live/</loc><lastmod>2026-12-13</lastmod>
     <changefreq>hourly</changefreq>
     <priority>1.0</priority>
   </url>
+  <url><loc>https://seismoscope.live/zh-cn/</loc><lastmod>2026-12-13</lastmod><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://seismoscope.live/zh-tw/</loc><lastmod>2026-12-13</lastmod><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://seismoscope.live/vi/</loc><lastmod>2026-12-13</lastmod><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://seismoscope.live/ja/</loc><lastmod>2026-12-13</lastmod><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://seismoscope.live/ko/</loc><lastmod>2026-12-13</lastmod><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://seismoscope.live/es/</loc><lastmod>2026-12-13</lastmod><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://seismoscope.live/it/</loc><lastmod>2026-12-13</lastmod><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://seismoscope.live/fr/</loc><lastmod>2026-12-13</lastmod><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://seismoscope.live/de/</loc><lastmod>2026-12-13</lastmod><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://seismoscope.live/hi/</loc><lastmod>2026-12-13</lastmod><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://seismoscope.live/id/</loc><lastmod>2026-12-13</lastmod><changefreq>hourly</changefreq><priority>0.9</priority></url>
   <url>
-    <loc>https://seismoscope.live/about</loc>
+    <loc>https://seismoscope.live/about</loc><lastmod>2026-12-13</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://seismoscope.live/data-sources</loc>
+    <loc>https://seismoscope.live/data-sources</loc><lastmod>2026-12-13</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://seismoscope.live/how-to-read</loc>
+    <loc>https://seismoscope.live/how-to-read</loc><lastmod>2026-12-13</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
+  <url><loc>https://seismoscope.live/zh-cn/about</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/zh-cn/data-sources</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/zh-cn/how-to-read</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/zh-tw/about</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/zh-tw/data-sources</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/zh-tw/how-to-read</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/vi/about</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/vi/data-sources</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/vi/how-to-read</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/ja/about</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/ja/data-sources</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/ja/how-to-read</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/ko/about</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/ko/data-sources</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/ko/how-to-read</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/es/about</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/es/data-sources</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/es/how-to-read</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/it/about</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/it/data-sources</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/it/how-to-read</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/fr/about</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/fr/data-sources</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/fr/how-to-read</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/de/about</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/de/data-sources</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/de/how-to-read</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/hi/about</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/hi/data-sources</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/hi/how-to-read</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/id/about</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/id/data-sources</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://seismoscope.live/id/how-to-read</loc><lastmod>2026-12-13</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
 </urlset>
