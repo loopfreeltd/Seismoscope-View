@@ -41,7 +41,7 @@ export function EventFeedPanel({
 }: EventFeedPanelProps) {
   // Cap the initial render; "Show more" grows the list in pages so a 260-event
   // feed never mounts hundreds of rows at once on low-end hardware.
-  const { t, locale } = useI18n();
+  const { t, locale, formatNumber } = useI18n();
   const [visibleCount, setVisibleCount] = useState(120);
   const listRef = useRef<HTMLDivElement | null>(null);
 
@@ -66,7 +66,7 @@ export function EventFeedPanel({
             {t('Live Event Feed')}
           </h2>
           <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-            {t('{count} events', { count: events.length })}
+            {t('{count} events', { count: formatNumber(events.length) })}
           </span>
         </div>
 
@@ -194,8 +194,8 @@ export function EventFeedPanel({
               className="w-full py-3 text-[11px] font-medium text-cyan-300 hover:text-cyan-200 border-t border-slate-400/10 cursor-pointer"
             >
               {t('Show {shown} more of {remaining} remaining events', {
-                shown: Math.min(120, events.length - visibleCount),
-                remaining: events.length - visibleCount,
+                shown: formatNumber(Math.min(120, events.length - visibleCount)),
+                remaining: formatNumber(events.length - visibleCount),
               })}
             </button>
           )}

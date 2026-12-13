@@ -82,8 +82,12 @@ const COUNTRY_TO_LOCALE: Record<string, Locale> = {
   DE: 'de',
   AT: 'de',
   ID: 'id',
-  // India defaults to English by product decision; India can switch to Hindi manually.
-  // Switzerland, Canada and Belgium default to English by product decision.
+  // Product decision: these countries default to English even when the
+  // browser advertises another language. A manual choice still wins.
+  IN: 'en',
+  CH: 'en',
+  CA: 'en',
+  BE: 'en',
 };
 
 export function localeFromCountry(country: string | undefined): Locale | null {

@@ -29,7 +29,7 @@ import {
 } from './utils/seismicPhysics';
 import { EarthGlobe, type EarthRenderMode } from './components/EarthGlobe';
 import { useMediaQuery } from './hooks/useMediaQuery';
-import { I18nProvider, useI18n } from './i18n';
+import { useI18n } from './i18n';
 import { LOCALES, pathForLocale } from './i18n/locales';
 import { rememberLocale } from './i18n/boot';
 import { TimeScrubber } from './components/TimeScrubber';
@@ -55,9 +55,10 @@ const PRAYER_QUAKE_THRESHOLD = 6.0;
 const MAJOR_PATROL_DWELL_MS = 30_000;
 
 export default function App() {
-  const { t, locale, info } = useI18n();
+  const { t, locale, info, formatNumber } = useI18n();
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const langMenuRef = useRef<HTMLDivElement | null>(null);
+  const langTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [timeframe, setTimeframe] = useState<FeedTimeframe>('all_day');
   // Mount only the globe for the viewport that is actually visible (each globe
   // owns a WebGL context + full texture set; mounting both can crash mobile).
@@ -298,7 +299,12 @@ export default function App() {
   useEffect(() => {
     if (!langMenuOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLangMenuOpen(false);
+      if (e.key === 'Escape') {
+        setLangMenuOpen(false);
+        // The option that had focus is about to unmount; return focus to the
+        // trigger instead of letting it fall to <body>.
+        langTriggerRef.current?.focus();
+      }
     };
     const onPointerDown = (e: PointerEvent) => {
       if (!(e.target as Element | null)?.closest('[data-lang-menu]')) setLangMenuOpen(false);
@@ -447,7 +453,6 @@ export default function App() {
       {/* MOBILE COMPANION VIEW (< 768px)                                   */}
       {/* ================================================================= */}
       {!isDesktop && (
-        <I18nProvider locale="en">
         <MobileCompanion
           events={filteredEvents}
           selectedEvent={selectedEvent}
@@ -469,7 +474,6 @@ export default function App() {
           loading={loading}
           source={source}
         />
-        </I18nProvider>
       )}
 
       {/* ================================================================= */}
@@ -566,7 +570,7 @@ export default function App() {
                   {/* Compact Top-Left Stat Tiles with large monospaced numerals */}
                   {!zenMode && (
                     <div className="grid grid-cols-4 gap-2">
-                      <StatTile label={t('Active Events')} value={stats.activeCount.toString()} />
+                      <StatTile label={t('Active Events')} value={formatNumber(stats.activeCount)} />
                       <StatTile
                         label={t('Peak Mag')}
                         value={stats.peakMag > 0 ? stats.peakMag.toFixed(1) : '--'}
@@ -585,7 +589,7 @@ export default function App() {
                       />
                       <StatTile
                         label={t('GSN Stations')}
-                        value={GLOBAL_SEISMIC_STATIONS.length.toString()}
+                        value={formatNumber(GLOBAL_SEISMIC_STATIONS.length)}
                       />
                     </div>
                   )}
@@ -722,6 +726,7 @@ export default function App() {
 
                   <div data-lang-menu className="relative">
                     <button
+                      ref={langTriggerRef}
                       type="button"
                       onClick={() => setLangMenuOpen((open) => !open)}
                       title={t('Change language')}
@@ -759,6 +764,12 @@ export default function App() {
                           } else if (e.key === 'End') {
                             e.preventDefault();
                             items[items.length - 1]?.focus();
+                          } else if (e.key === 'Tab') {
+                            // Dismiss the popup and keep focus on the trigger;
+                            // the next Tab moves on from there.
+                            e.preventDefault();
+                            setLangMenuOpen(false);
+                            langTriggerRef.current?.focus();
                           }
                         }}
                         className="absolute right-0 top-full mt-1.5 z-50 w-52 max-h-[60vh] overflow-y-auto cmd-scroll cmd-panel-dark rounded-xl border border-slate-400/15 p-1.5 shadow-2xl"
@@ -773,7 +784,11 @@ export default function App() {
                               aria-selected={active}
                               onClick={() => {
                                 rememberLocale(option.code);
-                                window.location.assign(pathForLocale(option.code));
+                                window.location.assign(
+                                  pathForLocale(option.code) +
+                                    window.location.search +
+                                    window.location.hash,
+                                );
                               }}
                               className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
                                 active

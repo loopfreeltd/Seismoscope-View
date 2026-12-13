@@ -25,7 +25,7 @@ export function TimeScrubber({
   isPlaying,
   onTogglePlay,
 }: TimeScrubberProps) {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   const trackRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
 
@@ -81,7 +81,7 @@ export function TimeScrubber({
       {/* Top label */}
       <div className="text-center">
         <div className="font-mono text-[10px] font-semibold text-cyan-300 tabular-nums">
-          {scrubberPosition >= 0.99 ? t('LIVE') : `-${hoursAgo}h`}
+          {scrubberPosition >= 0.99 ? t('LIVE') : `-${formatNumber(hoursAgo)}h`}
         </div>
       </div>
 

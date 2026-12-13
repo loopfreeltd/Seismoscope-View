@@ -464,7 +464,13 @@ export async function generatePrayerShareAssets(
   // Eyebrow header
   ctx.fillStyle = '#94a3b8';
   ctx.font = `600 15px ${family}`;
-  ctx.fillText(translate(locale, 'GLOBAL SEISMIC VIGIL  ·  SEISMOSCOPE'), leftX, 94);
+  const eyebrow = wrapTextLines(
+    ctx,
+    translate(locale, 'GLOBAL SEISMIC VIGIL  ·  SEISMOSCOPE'),
+    600,
+    1,
+  )[0];
+  ctx.fillText(eyebrow ?? '', leftX, 94);
 
   // Magnitude pill badge
   const magText = `M ${event.magnitude.toFixed(1)}`;
@@ -482,7 +488,15 @@ export async function generatePrayerShareAssets(
 
   // Event UTC date & coordinates
   const evDate = new Date(event.time);
-  const dateLabel = `${evDate.toUTCString().slice(5, 22)} UTC`;
+  const dateLabel = `${new Intl.DateTimeFormat(locale, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'UTC',
+  }).format(evDate)} UTC`;
   ctx.fillStyle = '#cbd5e1';
   ctx.font = `500 16px ${family}`;
   ctx.fillText(`${dateLabel}  ·  ${formatCoords(event.latitude, event.longitude)}`, leftX + 126, 151);
@@ -502,7 +516,13 @@ export async function generatePrayerShareAssets(
   const subY = 294 + regionLines.length * 60 + 18;
   ctx.fillStyle = '#94a3b8';
   ctx.font = `400 21px ${family}`;
-  ctx.fillText(translate(locale, 'A white candle has been lit for everyone affected.'), leftX, subY);
+  const subLines = wrapTextLines(
+    ctx,
+    translate(locale, 'A white candle has been lit for everyone affected.'),
+    600,
+    regionLines.length > 1 ? 1 : 2,
+  );
+  subLines.forEach((line, i) => ctx.fillText(line, leftX, subY + i * 28));
 
   // Hairline divider
   const divY = 468;
@@ -520,13 +540,20 @@ export async function generatePrayerShareAssets(
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = `600 14px ${family}`;
-  ctx.fillText(translate(locale, 'WHITE CANDLES LIT WORLDWIDE'), leftX, divY + 90);
+  const litLabel = wrapTextLines(ctx, translate(locale, 'WHITE CANDLES LIT WORLDWIDE'), 600, 1)[0];
+  ctx.fillText(litLabel ?? '', leftX, divY + 90);
 
   // Bottom App URL bar
   const cleanHost = appUrl.replace(/^https?:\/\//, '');
   ctx.fillStyle = '#64748b';
   ctx.font = `500 15px ${family}`;
-  ctx.fillText(translate(locale, 'Light a candle: {host}', { host: cleanHost }), leftX, height - 48);
+  const footerLine = wrapTextLines(
+    ctx,
+    translate(locale, 'Light a candle: {host}', { host: cleanHost }),
+    600,
+    1,
+  )[0];
+  ctx.fillText(footerLine ?? '', leftX, height - 48);
 
   const dataUrl = canvas.toDataURL('image/png');
   const blob = await new Promise<Blob | null>((resolve) => {

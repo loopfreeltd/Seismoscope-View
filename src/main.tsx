@@ -2,12 +2,22 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
-import { I18nProvider, loadMessages } from './i18n';
+import { I18nProvider, loadMessages, translate } from './i18n';
 import { getLocaleInfo } from './i18n/locales';
-import { isMobileViewport, maybeRedirectToLocale, resolveBootLocale } from './i18n/boot';
+import {
+  clearAutoLocaleFallback,
+  forgetManualLocaleIf,
+  isMobileViewport,
+  markAutoLocaleFallback,
+  maybeRedirectToLocale,
+  resolveBootLocale,
+} from './i18n/boot';
 
 /** Last-resort guard: a render failure must not blank the entire site. */
-class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class ErrorBoundary extends Component<
+  { children: ReactNode; locale: string },
+  { failed: boolean }
+> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -34,7 +44,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
             letterSpacing: '0.04em',
           }}
         >
-          Something went wrong — please reload the page.
+          {translate(this.props.locale, 'Something went wrong — please reload the page.')}
         </div>
       );
     }
@@ -53,7 +63,7 @@ async function bootstrap() {
   // Mobile is English-only for now. Move language URLs back to the root so the
   // URL, server-rendered metadata and client UI never disagree.
   if (isMobileViewport() && window.location.pathname !== '/') {
-    window.location.replace('/');
+    window.location.replace('/' + window.location.search + window.location.hash);
     return;
   }
 
@@ -63,25 +73,31 @@ async function bootstrap() {
   let locale = bootLocale;
   try {
     await loadMessages(locale);
+    // A real locale load working again means automatic detection can resume.
+    if (locale !== 'en') clearAutoLocaleFallback();
   } catch {
     // A missing/failed locale chunk under a language URL would leave metadata
-    // and UI in different languages; send the visitor back to English.
+    // and UI in different languages. Retry once from the English root, but
+    // remember the failure so the root cannot redirect straight back into it.
     if (locale !== 'en') {
-      window.location.replace('/');
-      return;
+      forgetManualLocaleIf(locale);
+      markAutoLocaleFallback();
+      if (window.location.pathname !== '/') {
+        window.location.replace('/' + window.location.search + window.location.hash);
+        return;
+      }
+      locale = 'en';
     }
-    locale = 'en';
   }
 
   const info = getLocaleInfo(locale);
   document.documentElement.lang = info.htmlLang;
-  document.documentElement.dataset.locale = info.code;
 
   // Clear the static boot loader from index.html before React takes over the container.
   document.getElementById('boot-loader')?.remove();
   createRoot(rootEl).render(
     <I18nProvider locale={locale}>
-      <ErrorBoundary>
+      <ErrorBoundary locale={locale}>
         <App />
       </ErrorBoundary>
     </I18nProvider>,

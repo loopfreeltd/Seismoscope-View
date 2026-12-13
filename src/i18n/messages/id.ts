@@ -3,7 +3,7 @@ const messages: Record<string, string> = {
   '1 candle per day — your candle is already burning today': '1 lilin per hari — lilin Anda sudah menyala hari ini',
   '3D globe is unavailable on this device. Seismic data below is still live.': 'Globe 3D tidak tersedia di perangkat ini. Data seismik di bawah tetap diperbarui langsung.',
   'A white candle has been lit for everyone affected.': 'Lilin putih telah dinyalakan untuk semua yang terdampak.',
-  'A magnitude {mag} earthquake struck {location} in the last 24 hours. I just lit a white candle in solidarity with everyone affected. Join {count} in sending strength and prayers for safety. #PrayFor{tag} #Earthquake #Seismoscope': 'Gempa berkekuatan {mag} mengguncang {location} dalam 24 jam terakhir. Saya baru saja menyalakan lilin putih sebagai solidaritas dengan semua yang terdampak. Bergabunglah dengan {count} orang dalam mengirim kekuatan dan doa untuk keselamatan. #PrayFor{tag} #Earthquake #Seismoscope',
+  'A magnitude {mag} earthquake struck {location} in the last 24 hours. I just lit a white candle in solidarity with everyone affected. Join {count} in sending strength and prayers for safety. #PrayFor{tag} #Earthquake #Seismoscope': 'Gempa berkekuatan {mag} mengguncang {location} dalam 24 jam terakhir. Saya baru saja menyalakan lilin putih sebagai solidaritas dengan semua yang terdampak. Bergabunglah dengan {count} dalam mengirim kekuatan dan doa untuk keselamatan. #PrayFor{tag} #Earthquake #Seismoscope',
   'About Seismoscope': 'Tentang Seismoscope',
   'Active Events': 'Peristiwa Aktif',
   'All': 'Semua',
@@ -125,7 +125,7 @@ const messages: Record<string, string> = {
   'Replay time window': 'Putar ulang jendela waktu',
   'Resume automatic M≥6.0 focus patrol (highest magnitude first, 30s each).': 'Lanjutkan patroli fokus otomatis M≥6.0 (magnitudo terbesar lebih dulu, 30 detik masing-masing).',
   'S-WAVE · N': 'GELOMBANG S · N',
-  'SURFACE · E': 'PERMUKAAN · E',
+  'SURFACE · E': 'GELOMBANG PERMUKAAN · E',
   'Time window scrub handle': 'Pegangan geser jendela waktu',
 };
 export default messages;

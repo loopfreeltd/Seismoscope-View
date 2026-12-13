@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+/**
+ * Fails the build when a locale file drifts from the English source catalog:
+ * every key in keys.ts must exist exactly once in each non-English locale.
+ * (English falls back to the key itself, so it has no message file entries.)
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const keyPattern = /^ {2}'((?:[^'\\]|\\.)*)',$/gm;
+const entryPattern = /^ {2}'((?:[^'\\]|\\.)*)':/gm;
+const unescape = (value) => value.replace(/\\'/g, "'").replace(/\\\\/g, '\\');
+
+const catalog = [...fs.readFileSync(path.join(root, 'src/i18n/keys.ts'), 'utf8').matchAll(keyPattern)]
+  .map((m) => unescape(m[1]));
+const expected = new Set(catalog);
+const messagesDir = path.join(root, 'src/i18n/messages');
+const localeFiles = fs.readdirSync(messagesDir).filter((f) => f.endsWith('.ts') && f !== 'en.ts');
+
+let failures = 0;
+for (const file of localeFiles) {
+  const source = fs.readFileSync(path.join(messagesDir, file), 'utf8');
+  const actual = new Set([...source.matchAll(entryPattern)].map((m) => unescape(m[1])));
+  const missing = catalog.filter((key) => !actual.has(key));
+  const extra = [...actual].filter((key) => !expected.has(key));
+  if (missing.length || extra.length) {
+    failures += 1;
+    console.error(`\n${file}:`);
+    for (const key of missing) console.error(`  missing: ${key}`);
+    for (const key of extra) console.error(`  extra:   ${key}`);
+  }
+}
+
+if (failures) {
+  console.error(`\ni18n check failed for ${failures} locale file(s).`);
+  process.exit(1);
+}
+console.log(`i18n check passed: ${catalog.length} keys across ${localeFiles.length} locales.`);

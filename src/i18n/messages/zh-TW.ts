@@ -3,7 +3,7 @@ const messages: Record<string, string> = {
   '1 candle per day — your candle is already burning today': '每天 1 支蠟燭 — 你今天的蠟燭已點燃',
   '3D globe is unavailable on this device. Seismic data below is still live.': '此裝置無法顯示 3D 地球。下方的地震資料仍為即時。',
   'A white candle has been lit for everyone affected.': '已為所有受影響的人點燃一支白蠟燭。',
-  'A magnitude {mag} earthquake struck {location} in the last 24 hours. I just lit a white candle in solidarity with everyone affected. Join {count} in sending strength and prayers for safety. #PrayFor{tag} #Earthquake #Seismoscope': '{location} 在過去 24 小時內發生規模 {mag} 地震。我剛點燃一支白蠟燭，與所有受影響的人同在。與 {count} 一同送上力量與平安的祈願。#PrayFor{tag} #Earthquake #Seismoscope',
+  'A magnitude {mag} earthquake struck {location} in the last 24 hours. I just lit a white candle in solidarity with everyone affected. Join {count} in sending strength and prayers for safety. #PrayFor{tag} #Earthquake #Seismoscope': '{location} 在過去 24 小時內發生規模 {mag} 地震。我剛點燃一支白蠟燭，與所有受影響的人同在。與{count}一同送上力量與平安的祈願。#PrayFor{tag} #Earthquake #Seismoscope',
   'About Seismoscope': '關於 Seismoscope',
   'Active Events': '進行中事件',
   'All': '全部',

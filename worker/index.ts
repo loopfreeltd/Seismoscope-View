@@ -322,6 +322,9 @@ function renderSitePage(origin: string, localeCode: string, pageKey: PageKey): R
       title: meta.title,
       description: meta.description,
       canonical,
+      image: `${origin}/og-image.png`,
+      imageWidth: 1200,
+      imageHeight: 630,
       body: pages[pageKey],
       lang: info.htmlLang,
       ogLocale: (SITE_META[info.code] ?? SITE_META.en).ogLocale,
@@ -351,6 +354,65 @@ function renderSitePage(origin: string, localeCode: string, pageKey: PageKey): R
     },
   );
 }
+
+/** Pre-hydration copy shown on localized shells before React mounts. */
+const BOOT_COPY: Record<string, { loading: string; failed: string; timeout: string }> = {
+  'zh-CN': {
+    loading: '正在加载 Seismoscope…',
+    failed: '加载失败',
+    timeout: '脚本未能启动（网络或缓存问题）。请强制刷新页面。',
+  },
+  'zh-TW': {
+    loading: '正在載入 Seismoscope…',
+    failed: '載入失敗',
+    timeout: '指令碼未能啟動（網路或快取問題）。請強制重新整理頁面。',
+  },
+  vi: {
+    loading: 'Đang tải Seismoscope…',
+    failed: 'TẢI THẤT BẠI',
+    timeout: 'Tập lệnh không khởi động (lỗi mạng hoặc bộ nhớ đệm). Hãy tải lại trang.',
+  },
+  ja: {
+    loading: 'Seismoscope を読み込み中…',
+    failed: '読み込み失敗',
+    timeout: 'スクリプトが起動しませんでした（ネットワークまたはキャッシュ）。強制再読み込みしてください。',
+  },
+  ko: {
+    loading: 'Seismoscope 불러오는 중…',
+    failed: '로드 실패',
+    timeout: '스크립트가 시작되지 않았습니다(네트워크 또는 캐시). 강력 새로고침하세요.',
+  },
+  es: {
+    loading: 'Cargando Seismoscope…',
+    failed: 'ERROR DE CARGA',
+    timeout: 'El script no se inició (red o caché). Fuerza la recarga de la página.',
+  },
+  it: {
+    loading: 'Caricamento di Seismoscope…',
+    failed: 'CARICAMENTO NON RIUSCITO',
+    timeout: 'Lo script non è partito (rete o cache). Forza il ricaricamento della pagina.',
+  },
+  fr: {
+    loading: 'Chargement de Seismoscope…',
+    failed: 'ÉCHEC DU CHARGEMENT',
+    timeout: "Le script ne s'est pas lancé (réseau ou cache). Forcez le rechargement de la page.",
+  },
+  de: {
+    loading: 'Seismoscope wird geladen…',
+    failed: 'LADEN FEHLGESCHLAGEN',
+    timeout: 'Das Skript wurde nicht gestartet (Netzwerk oder Cache). Bitte erzwinge ein Neuladen.',
+  },
+  hi: {
+    loading: 'Seismoscope लोड हो रहा है…',
+    failed: 'लोड विफल',
+    timeout: 'स्क्रिप्ट शुरू नहीं हुआ (नेटवर्क या कैश)। कृपया ज़ोरपूर्वक पृष्ठ पुनः लोड करें।',
+  },
+  id: {
+    loading: 'Memuat Seismoscope…',
+    failed: 'GAGAL MEMUAT',
+    timeout: 'Skrip tidak dimulai (jaringan atau cache). Muat ulang paksa halaman.',
+  },
+};
 
 function hreflangLinks(origin: string): string {
   const alternates = LOCALES.map((l) => {
@@ -465,10 +527,43 @@ async function renderLocalizedShell(request: Request, env: WorkerEnv, localeCode
   </head>`,
     );
 
-  // The shell's noscript copy is English; on a localized URL it would be the
-  // only readable text a crawler sees, contradicting the localized meta.
+  // The shell's loader and noscript copy are English; on a localized URL they
+  // would be the only readable text a no-JS visitor or crawler sees, so swap in
+  // the locale's own copy (nav labels come from the localized content pages).
   if (info.code !== 'en') {
-    html = html.replace(/<noscript>[\s\S]*?<\/noscript>\s*/g, '');
+    const base = info.slug ? `/${info.slug}` : '';
+    const chrome = (PAGES[info.code] ?? PAGES_EN).chrome;
+    const boot = BOOT_COPY[info.code];
+    html = html.replace(
+      /<noscript>[\s\S]*?<\/noscript>/,
+      `<noscript>
+      <style>
+        #boot-loader { display: none !important; }
+      </style>
+      <main style="max-width: 720px; margin: 0 auto; padding: 48px 20px; background: #05080f; color: #cbd5e1; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; line-height: 1.65;">
+        <h1 style="margin: 0 0 16px; color: #f8fafc; font-size: 32px; letter-spacing: -0.02em;">Seismoscope Global</h1>
+        <p style="font-size: 16px;">${escapeHtml(meta.description)}</p>
+        <p style="font-size: 14px;">
+          <a style="color: #67e8f9;" href="${base}/about">${escapeHtml(chrome.about)}</a> ·
+          <a style="color: #67e8f9;" href="${base}/data-sources">${escapeHtml(chrome.dataSources)}</a> ·
+          <a style="color: #67e8f9;" href="${base}/how-to-read">${escapeHtml(chrome.howToRead)}</a> ·
+          <a style="color: #67e8f9;" href="${GITHUB_URL}">${escapeHtml(chrome.github)}</a>
+        </p>
+      </main>
+    </noscript>`,
+    );
+    if (boot) {
+      // These labels live inside single-quoted inline-script strings, so escape
+      // quotes for JavaScript rather than HTML.
+      const failed = escapeHtml(boot.failed).replace(/'/g, "\\'");
+      html = html
+        .replace(/<span>LOADING SEISMOSCOPE…<\/span>/, `<span>${escapeHtml(boot.loading)}</span>`)
+        .replace('LOAD FAILED: ', `${failed}: `)
+        .replace(
+          "'Script never started (network or cache). Try a hard refresh.'",
+          JSON.stringify(boot.timeout),
+        );
+    }
   }
   // CJK/Devanagari shells render with their own Noto face, so the Latin display
   // font preloads only compete for bandwidth. The mono face (numbers, LIVE)
@@ -491,6 +586,8 @@ interface ContentPageOptions {
   description: string;
   canonical: string;
   image?: string;
+  imageWidth?: number;
+  imageHeight?: number;
   ogType?: string;
   body: string;
   jsonLd: unknown;
@@ -551,12 +648,16 @@ function renderContentPage(options: ContentPageOptions): string {
   const fontFamily = font
     ? `'${font.family}', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
     : '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  const imageWidth = options.imageWidth ?? 1200;
+  const imageHeight = options.imageHeight ?? 675;
   const imageTags = image
     ? `
     <meta property="og:image" content="${image}" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="675" />
-    <meta name="twitter:image" content="${image}" />`
+    <meta property="og:image:width" content="${imageWidth}" />
+    <meta property="og:image:height" content="${imageHeight}" />
+    <meta property="og:image:alt" content="${title}" />
+    <meta name="twitter:image" content="${image}" />
+    <meta name="twitter:image:alt" content="${title}" />`
     : '';
 
   return `<!doctype html>
@@ -620,7 +721,7 @@ function renderContentPage(options: ContentPageOptions): string {
     <main>${options.body}</main>
     <footer>
       <span>${escapeHtml(chrome.freeForever)} · ${escapeHtml(chrome.noAds)} · ${escapeHtml(chrome.openSource)}</span>
-      <a href="https://seismoscope.live/">seismoscope.live</a>
+      <a href="${base}/">seismoscope.live</a>
     </footer>
   </body>
 </html>`;
@@ -768,8 +869,9 @@ async function handleSharePage(request: Request, env: WorkerEnv, id: string, ori
       image,
       ogType: 'article',
       body,
-      // Share cards are user-generated and tied to one event; keep them out of
-      // the index while still following their canonical link to the app.
+      // Share cards are user-generated and tied to one event. They stay
+      // self-canonical but noindex, so X can read the OG tags while search
+      // engines keep the page out of their index.
       robots: 'noindex, follow',
       jsonLd: {
         '@context': 'https://schema.org',
@@ -813,21 +915,40 @@ export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
 
-    // The www host 301s to the apex. Plain-HTTP enforcement is left to the
-    // zone's Always Use HTTPS setting: wrangler dev presents production hosts
-    // to the Worker, so a protocol check here would loop in local preview.
-    if (url.hostname === 'www.seismoscope.live') {
-      return Response.redirect(`${SITE_ORIGIN}${url.pathname}${url.search}`, 301);
-    }
+    const isProductionHost =
+      url.hostname === 'seismoscope.live' || url.hostname === 'www.seismoscope.live';
+    const publicOrigin = isProductionHost ? SITE_ORIGIN : url.origin;
 
     // Mixed-case and trailing-slash variants 301 to the canonical address.
+    // The www host is folded into the same hop so it never costs two redirects.
+    // Plain-HTTP enforcement is left to the zone's Always Use HTTPS setting:
+    // wrangler dev presents production hosts to the Worker, so a protocol check
+    // here would loop in local preview.
     const canonicalPath = normalizeRoutePath(url.pathname);
-    if (canonicalPath && canonicalPath !== url.pathname) {
-      return Response.redirect(`${SITE_ORIGIN}${canonicalPath}${url.search}`, 301);
+    const pathNeedsRedirect = canonicalPath !== null && canonicalPath !== url.pathname;
+    if (url.hostname === 'www.seismoscope.live' || (isProductionHost && pathNeedsRedirect)) {
+      return Response.redirect(`${SITE_ORIGIN}${canonicalPath ?? url.pathname}${url.search}`, 301);
+    }
+    if (pathNeedsRedirect) {
+      return Response.redirect(`${publicOrigin}${canonicalPath}${url.search}`, 301);
+    }
+
+    const isReadMethod = request.method === 'GET' || request.method === 'HEAD';
+    const methodNotAllowed = () =>
+      new Response('Method not allowed', {
+        status: 405,
+        headers: { Allow: 'GET, HEAD' },
+      });
+
+    // `/index.html` is an internal asset; browsers and crawlers get the
+    // localized document at `/` instead of an unlocalized copy.
+    if (url.pathname === '/index.html') {
+      return Response.redirect(`${publicOrigin}/${url.search}`, 301);
     }
 
     // English root (x-default) and per-language app shells.
     if (url.pathname === '/') {
+      if (!isReadMethod) return methodNotAllowed();
       return renderLocalizedShell(request, env, 'en');
     }
 
@@ -835,6 +956,7 @@ export default {
     if (langMatch) {
       const info = LOCALES.find((l) => l.slug === langMatch[1]);
       if (info) {
+        if (!isReadMethod) return methodNotAllowed();
         return renderLocalizedShell(request, env, info.code);
       }
     }
@@ -843,7 +965,8 @@ export default {
     const normalizedPath = url.pathname !== '/' ? url.pathname.replace(/\/+$/, '') : '/';
     const englishPageKey = PAGE_PATH_TO_KEY[normalizedPath];
     if (englishPageKey) {
-      return renderSitePage(SITE_ORIGIN, 'en', englishPageKey);
+      if (!isReadMethod) return methodNotAllowed();
+      return renderSitePage(publicOrigin, 'en', englishPageKey);
     }
 
     const langPageMatch = url.pathname.match(
@@ -853,7 +976,8 @@ export default {
       const info = LOCALES.find((l) => l.slug === langPageMatch[1]);
       const pageKey = PAGE_PATH_TO_KEY[`/${langPageMatch[2]}`];
       if (info && pageKey) {
-        return renderSitePage(SITE_ORIGIN, info.code, pageKey);
+        if (!isReadMethod) return methodNotAllowed();
+        return renderSitePage(publicOrigin, info.code, pageKey);
       }
     }
 

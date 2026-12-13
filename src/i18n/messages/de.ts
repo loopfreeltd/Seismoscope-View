@@ -79,7 +79,7 @@ const messages: Record<string, string> = {
   'Retry': 'Erneut versuchen',
   'S-WAVE': 'S-WELLE',
   'S–P Travel Lag': 'S–P-Laufzeitdifferenz',
-  'SURFACE': 'OBERFLÄCHE',
+  'SURFACE': 'OBERFLÄCHENWELLE',
   'Saved PNG': 'PNG gespeichert',
   'Share': 'Teilen',
   'Share Prayer Tribute on X': 'Gebetskarte auf X teilen',

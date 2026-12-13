@@ -41,6 +41,43 @@ function forgetManualLocale(): void {
   }
 }
 
+/** Clears the stored choice only when it points at the locale that just failed. */
+export function forgetManualLocaleIf(locale: string): void {
+  if (readManualLocale() === locale) forgetManualLocale();
+}
+
+const LOCALE_FALLBACK_KEY = 'seismoscope-locale-fallback';
+
+/**
+ * A failed locale chunk must not be retried forever: without this flag the
+ * root page re-detects the same language and redirects back into the failure.
+ * The flag suppresses automatic detection for this tab session only; explicit
+ * language URLs still work, and a successful locale load clears it.
+ */
+export function hasAutoLocaleFallback(): boolean {
+  try {
+    return window.sessionStorage.getItem(LOCALE_FALLBACK_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markAutoLocaleFallback(): void {
+  try {
+    window.sessionStorage.setItem(LOCALE_FALLBACK_KEY, '1');
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+export function clearAutoLocaleFallback(): void {
+  try {
+    window.sessionStorage.removeItem(LOCALE_FALLBACK_KEY);
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
 export function readCountry(): string | undefined {
   if (typeof document === 'undefined') return undefined;
   return document.querySelector('meta[name="cf-ipcountry"]')?.getAttribute('content') ?? undefined;
@@ -58,14 +95,19 @@ export function resolveBootLocale(): Locale {
   const onLanguagePath = window.location.pathname !== '/' && pathLocale !== DEFAULT_LOCALE;
   if (onLanguagePath && !isMobileViewport()) return pathLocale;
 
+  // After a chunk failure, stay on English instead of auto-detecting the same
+  // broken locale again. Explicit language URLs above still get one attempt.
+  if (hasAutoLocaleFallback()) return DEFAULT_LOCALE;
+
+  // Mobile is English-only for now, regardless of a manual desktop choice.
+  if (isMobileViewport()) return DEFAULT_LOCALE;
+
   const manual = readManualLocale();
   if (manual) {
     if (isValidLocale(manual)) return manual;
     // Stale/legacy/invalid value: clear it so it cannot cause a redirect loop.
     forgetManualLocale();
   }
-
-  if (isMobileViewport()) return DEFAULT_LOCALE;
 
   const fromCountry = localeFromCountry(readCountry());
   if (fromCountry) return fromCountry;
@@ -81,6 +123,7 @@ export function resolveBootLocale(): Locale {
 export function maybeRedirectToLocale(locale: Locale): boolean {
   if (window.location.pathname !== '/') return false;
   if (isMobileViewport()) return false;
+  if (hasAutoLocaleFallback()) return false;
   const target = pathForLocale(locale);
   if (target === '/') return false;
   window.location.replace(target + window.location.search + window.location.hash);

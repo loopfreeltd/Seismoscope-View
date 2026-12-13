@@ -64,7 +64,7 @@ const messages: Record<string, string> = {
   'P-WAVE': 'SÓNG P',
   'P-Wave Arrival': 'Thời điểm sóng P đến',
   'Pause globe rotation': 'Tạm dừng xoay địa cầu',
-  'Peak Mag': 'Cường độ đỉnh',
+  'Peak Mag': 'Độ lớn đỉnh',
   'Peak dB': 'dB đỉnh',
   'Post Copy & App Link': 'Nội dung đăng & App Link',
   'Prayer tribute card for {place}': 'Thẻ cầu nguyện tưởng niệm cho {place}',

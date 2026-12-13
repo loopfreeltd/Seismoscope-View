@@ -1,10 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  type ReactNode,
-} from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { DEFAULT_LOCALE, getLocaleInfo, type Locale, type LocaleInfo } from './locales';
 
 type Messages = Record<string, string>;
@@ -58,9 +52,4 @@ export function I18nProvider({ locale, children }: { locale: Locale; children: R
 
 export function useI18n(): I18nContextValue {
   return useContext(I18nContext);
-}
-
-export function useT() {
-  const { t } = useI18n();
-  return useCallback((key: string, params?: TranslateParams) => t(key, params), [t]);
 }
