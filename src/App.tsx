@@ -29,7 +29,7 @@ import {
 } from './utils/seismicPhysics';
 import { EarthGlobe, type EarthRenderMode } from './components/EarthGlobe';
 import { useMediaQuery } from './hooks/useMediaQuery';
-import { useI18n } from './i18n';
+import { I18nProvider, useI18n } from './i18n';
 import { LOCALES, pathForLocale } from './i18n/locales';
 import { rememberLocale } from './i18n/boot';
 import { TimeScrubber } from './components/TimeScrubber';
@@ -453,27 +453,29 @@ export default function App() {
       {/* MOBILE COMPANION VIEW (< 768px)                                   */}
       {/* ================================================================= */}
       {!isDesktop && (
-        <MobileCompanion
-          events={filteredEvents}
-          selectedEvent={selectedEvent}
-          stationLinks={stationLinks}
-          activeStationIndex={activeStationIndex}
-          onSelectStationIndex={setActiveStationIndex}
-          onSelectEvent={handleSelectEvent}
-          onUserInteract={handleUserGlobeInteract}
-          autoRotate={autoRotate && !isPatrolActive}
-          earthMode={earthMode}
-          onChangeEarthMode={setEarthMode}
-          focusNonce={focusNonce}
-          resetNonce={resetNonce}
-          nowMs={nowMs}
-          todayPrayerEvent={todayMajorPrayerEvent}
-          candleStatus={candleStatus}
-          onLightCandle={handleLightCandle}
-          onOpenShare={() => setIsShareModalOpen(true)}
-          loading={loading}
-          source={source}
-        />
+        <I18nProvider locale="en">
+          <MobileCompanion
+            events={filteredEvents}
+            selectedEvent={selectedEvent}
+            stationLinks={stationLinks}
+            activeStationIndex={activeStationIndex}
+            onSelectStationIndex={setActiveStationIndex}
+            onSelectEvent={handleSelectEvent}
+            onUserInteract={handleUserGlobeInteract}
+            autoRotate={autoRotate && !isPatrolActive}
+            earthMode={earthMode}
+            onChangeEarthMode={setEarthMode}
+            focusNonce={focusNonce}
+            resetNonce={resetNonce}
+            nowMs={nowMs}
+            todayPrayerEvent={todayMajorPrayerEvent}
+            candleStatus={candleStatus}
+            onLightCandle={handleLightCandle}
+            onOpenShare={() => setIsShareModalOpen(true)}
+            loading={loading}
+            source={source}
+          />
+        </I18nProvider>
       )}
 
       {/* ================================================================= */}
@@ -584,7 +586,9 @@ export default function App() {
                       />
                       <StatTile
                         label={t('Max Depth')}
-                        value={stats.maxDepth > 0 ? `${Math.round(stats.maxDepth)}` : '--'}
+                        value={
+                          stats.maxDepth > 0 ? formatNumber(Math.round(stats.maxDepth)) : '--'
+                        }
                         unit="km"
                       />
                       <StatTile

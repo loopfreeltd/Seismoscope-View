@@ -47,16 +47,25 @@ export function forgetManualLocaleIf(locale: string): void {
 }
 
 const LOCALE_FALLBACK_KEY = 'seismoscope-locale-fallback';
+const LOCALE_FALLBACK_TTL_MS = 30 * 60 * 1000;
 
 /**
  * A failed locale chunk must not be retried forever: without this flag the
  * root page re-detects the same language and redirects back into the failure.
- * The flag suppresses automatic detection for this tab session only; explicit
- * language URLs still work, and a successful locale load clears it.
+ * The flag suppresses automatic detection for a short window; explicit
+ * language URLs and valid manual choices still work, and a successful locale
+ * load clears it.
  */
 export function hasAutoLocaleFallback(): boolean {
   try {
-    return window.sessionStorage.getItem(LOCALE_FALLBACK_KEY) === '1';
+    const raw = window.sessionStorage.getItem(LOCALE_FALLBACK_KEY);
+    if (!raw) return false;
+    const at = Number(raw);
+    if (!Number.isFinite(at) || Date.now() - at > LOCALE_FALLBACK_TTL_MS) {
+      window.sessionStorage.removeItem(LOCALE_FALLBACK_KEY);
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
@@ -64,9 +73,9 @@ export function hasAutoLocaleFallback(): boolean {
 
 export function markAutoLocaleFallback(): void {
   try {
-    window.sessionStorage.setItem(LOCALE_FALLBACK_KEY, '1');
+    window.sessionStorage.setItem(LOCALE_FALLBACK_KEY, String(Date.now()));
   } catch {
-    // Ignore storage failures.
+    // Ignore storage failures; main.tsx also falls back in place without reload.
   }
 }
 
@@ -95,10 +104,6 @@ export function resolveBootLocale(): Locale {
   const onLanguagePath = window.location.pathname !== '/' && pathLocale !== DEFAULT_LOCALE;
   if (onLanguagePath && !isMobileViewport()) return pathLocale;
 
-  // After a chunk failure, stay on English instead of auto-detecting the same
-  // broken locale again. Explicit language URLs above still get one attempt.
-  if (hasAutoLocaleFallback()) return DEFAULT_LOCALE;
-
   // Mobile is English-only for now, regardless of a manual desktop choice.
   if (isMobileViewport()) return DEFAULT_LOCALE;
 
@@ -108,6 +113,10 @@ export function resolveBootLocale(): Locale {
     // Stale/legacy/invalid value: clear it so it cannot cause a redirect loop.
     forgetManualLocale();
   }
+
+  // After a chunk failure, stay on English instead of auto-detecting the same
+  // broken locale again. Explicit paths and manual choices above still win.
+  if (hasAutoLocaleFallback()) return DEFAULT_LOCALE;
 
   const fromCountry = localeFromCountry(readCountry());
   if (fromCountry) return fromCountry;
@@ -123,7 +132,6 @@ export function resolveBootLocale(): Locale {
 export function maybeRedirectToLocale(locale: Locale): boolean {
   if (window.location.pathname !== '/') return false;
   if (isMobileViewport()) return false;
-  if (hasAutoLocaleFallback()) return false;
   const target = pathForLocale(locale);
   if (target === '/') return false;
   window.location.replace(target + window.location.search + window.location.hash);

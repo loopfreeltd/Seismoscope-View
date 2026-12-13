@@ -356,61 +356,75 @@ function renderSitePage(origin: string, localeCode: string, pageKey: PageKey): R
 }
 
 /** Pre-hydration copy shown on localized shells before React mounts. */
-const BOOT_COPY: Record<string, { loading: string; failed: string; timeout: string }> = {
+const BOOT_COPY: Record<
+  string,
+  { loading: string; failed: string; timeout: string; jsRequired: string }
+> = {
   'zh-CN': {
     loading: '正在加载 Seismoscope…',
     failed: '加载失败',
     timeout: '脚本未能启动（网络或缓存问题）。请强制刷新页面。',
+    jsRequired: '交互式地图需要启用 JavaScript。',
   },
   'zh-TW': {
     loading: '正在載入 Seismoscope…',
     failed: '載入失敗',
     timeout: '指令碼未能啟動（網路或快取問題）。請強制重新整理頁面。',
+    jsRequired: '互動式地圖需要啟用 JavaScript。',
   },
   vi: {
     loading: 'Đang tải Seismoscope…',
     failed: 'TẢI THẤT BẠI',
-    timeout: 'Tập lệnh không khởi động (lỗi mạng hoặc bộ nhớ đệm). Hãy tải lại trang.',
+    timeout: 'Tập lệnh không khởi động (lỗi mạng hoặc bộ nhớ đệm). Hãy tải lại trang bằng cách làm mới cứng.',
+    jsRequired: 'Bản đồ tương tác cần JavaScript.',
   },
   ja: {
     loading: 'Seismoscope を読み込み中…',
     failed: '読み込み失敗',
     timeout: 'スクリプトが起動しませんでした（ネットワークまたはキャッシュ）。強制再読み込みしてください。',
+    jsRequired: 'インタラクティブマップには JavaScript が必要です。',
   },
   ko: {
     loading: 'Seismoscope 불러오는 중…',
     failed: '로드 실패',
     timeout: '스크립트가 시작되지 않았습니다(네트워크 또는 캐시). 강력 새로고침하세요.',
+    jsRequired: '대화형 지도에는 JavaScript가 필요합니다.',
   },
   es: {
     loading: 'Cargando Seismoscope…',
     failed: 'ERROR DE CARGA',
     timeout: 'El script no se inició (red o caché). Fuerza la recarga de la página.',
+    jsRequired: 'El mapa interactivo requiere JavaScript.',
   },
   it: {
     loading: 'Caricamento di Seismoscope…',
     failed: 'CARICAMENTO NON RIUSCITO',
     timeout: 'Lo script non è partito (rete o cache). Forza il ricaricamento della pagina.',
+    jsRequired: 'La mappa interattiva richiede JavaScript.',
   },
   fr: {
     loading: 'Chargement de Seismoscope…',
     failed: 'ÉCHEC DU CHARGEMENT',
     timeout: "Le script ne s'est pas lancé (réseau ou cache). Forcez le rechargement de la page.",
+    jsRequired: 'La carte interactive nécessite JavaScript.',
   },
   de: {
     loading: 'Seismoscope wird geladen…',
     failed: 'LADEN FEHLGESCHLAGEN',
     timeout: 'Das Skript wurde nicht gestartet (Netzwerk oder Cache). Bitte erzwinge ein Neuladen.',
+    jsRequired: 'Die interaktive Karte benötigt JavaScript.',
   },
   hi: {
     loading: 'Seismoscope लोड हो रहा है…',
     failed: 'लोड विफल',
     timeout: 'स्क्रिप्ट शुरू नहीं हुआ (नेटवर्क या कैश)। कृपया ज़ोरपूर्वक पृष्ठ पुनः लोड करें।',
+    jsRequired: 'इंटरैक्टिव मानचित्र के लिए JavaScript आवश्यक है।',
   },
   id: {
     loading: 'Memuat Seismoscope…',
     failed: 'GAGAL MEMUAT',
     timeout: 'Skrip tidak dimulai (jaringan atau cache). Muat ulang paksa halaman.',
+    jsRequired: 'Peta interaktif memerlukan JavaScript.',
   },
 };
 
@@ -543,6 +557,7 @@ async function renderLocalizedShell(request: Request, env: WorkerEnv, localeCode
       <main style="max-width: 720px; margin: 0 auto; padding: 48px 20px; background: #05080f; color: #cbd5e1; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; line-height: 1.65;">
         <h1 style="margin: 0 0 16px; color: #f8fafc; font-size: 32px; letter-spacing: -0.02em;">Seismoscope Global</h1>
         <p style="font-size: 16px;">${escapeHtml(meta.description)}</p>
+        <p style="font-size: 16px;">${escapeHtml(boot ? boot.jsRequired : 'The interactive map requires JavaScript.')}</p>
         <p style="font-size: 14px;">
           <a style="color: #67e8f9;" href="${base}/about">${escapeHtml(chrome.about)}</a> ·
           <a style="color: #67e8f9;" href="${base}/data-sources">${escapeHtml(chrome.dataSources)}</a> ·
@@ -553,16 +568,17 @@ async function renderLocalizedShell(request: Request, env: WorkerEnv, localeCode
     </noscript>`,
     );
     if (boot) {
-      // These labels live inside single-quoted inline-script strings, so escape
-      // quotes for JavaScript rather than HTML.
-      const failed = escapeHtml(boot.failed).replace(/'/g, "\\'");
+      // The label is injected into innerHTML, so HTML-escape it; the timeout
+      // and fallback are inline-script literals, so JSON-escape them and
+      // neutralize `<` to keep a future translation from closing the script.
       html = html
         .replace(/<span>LOADING SEISMOSCOPE…<\/span>/, `<span>${escapeHtml(boot.loading)}</span>`)
-        .replace('LOAD FAILED: ', `${failed}: `)
+        .replace('LOAD FAILED: ', `${escapeHtml(boot.failed)}: `)
         .replace(
           "'Script never started (network or cache). Try a hard refresh.'",
-          JSON.stringify(boot.timeout),
-        );
+          JSON.stringify(boot.timeout).replace(/</g, '\\u003c'),
+        )
+        .replace("'unhandled rejection'", JSON.stringify(boot.failed).replace(/</g, '\\u003c'));
     }
   }
   // CJK/Devanagari shells render with their own Noto face, so the Latin display
@@ -924,7 +940,9 @@ export default {
     // Plain-HTTP enforcement is left to the zone's Always Use HTTPS setting:
     // wrangler dev presents production hosts to the Worker, so a protocol check
     // here would loop in local preview.
-    const canonicalPath = normalizeRoutePath(url.pathname);
+    // `/index.html` canonicalizes to `/` so the www + index combination is one hop.
+    const canonicalPath =
+      url.pathname === '/index.html' ? '/' : normalizeRoutePath(url.pathname);
     const pathNeedsRedirect = canonicalPath !== null && canonicalPath !== url.pathname;
     if (url.hostname === 'www.seismoscope.live' || (isProductionHost && pathNeedsRedirect)) {
       return Response.redirect(`${SITE_ORIGIN}${canonicalPath ?? url.pathname}${url.search}`, 301);
@@ -939,12 +957,6 @@ export default {
         status: 405,
         headers: { Allow: 'GET, HEAD' },
       });
-
-    // `/index.html` is an internal asset; browsers and crawlers get the
-    // localized document at `/` instead of an unlocalized copy.
-    if (url.pathname === '/index.html') {
-      return Response.redirect(`${publicOrigin}/${url.search}`, 301);
-    }
 
     // English root (x-default) and per-language app shells.
     if (url.pathname === '/') {
@@ -1064,11 +1076,10 @@ export default {
         },
       });
 
-    // Files served as-is. Only `/` and `/index.html` are HTML documents; every
-    // other static file must resolve to a real asset or a hard 404.
+    // Files served as-is. Only `/` is an HTML document; every other static
+    // file must resolve to a real asset or a hard 404.
     const staticFiles = new Set([
       '/',
-      '/index.html',
       '/robots.txt',
       '/sitemap.xml',
       '/manifest.json',
@@ -1092,7 +1103,7 @@ export default {
       const assetResponse = await env.ASSETS.fetch(request);
       const contentType = assetResponse.headers.get('content-type') ?? '';
       if (contentType.includes('text/html')) {
-        if (url.pathname === '/' || url.pathname === '/index.html') {
+        if (url.pathname === '/') {
           return assetResponse;
         }
         return notFound();

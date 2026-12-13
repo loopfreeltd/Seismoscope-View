@@ -77,14 +77,18 @@ async function bootstrap() {
     if (locale !== 'en') clearAutoLocaleFallback();
   } catch {
     // A missing/failed locale chunk under a language URL would leave metadata
-    // and UI in different languages. Retry once from the English root, but
-    // remember the failure so the root cannot redirect straight back into it.
+    // and UI in different languages. Fall back to English in place and rewrite
+    // the URL to the root — no reload, so this cannot loop even when the
+    // fallback flag cannot be stored.
     if (locale !== 'en') {
       forgetManualLocaleIf(locale);
       markAutoLocaleFallback();
       if (window.location.pathname !== '/') {
-        window.location.replace('/' + window.location.search + window.location.hash);
-        return;
+        window.history.replaceState(
+          null,
+          '',
+          '/' + window.location.search + window.location.hash,
+        );
       }
       locale = 'en';
     }

@@ -79,7 +79,7 @@ const messages: Record<string, string> = {
   'Retry': 'Coba lagi',
   'S-WAVE': 'GELOMBANG S',
   'S–P Travel Lag': 'Selisih Waktu S–P',
-  'SURFACE': 'PERMUKAAN',
+  'SURFACE': 'GELOMBANG PERMUKAAN',
   'Saved PNG': 'PNG Tersimpan',
   'Share': 'Bagikan',
   'Share Prayer Tribute on X': 'Bagikan Penghormatan Doa di X',

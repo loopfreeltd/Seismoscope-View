@@ -39,6 +39,19 @@ function sanitizeHashtag(region: string): string {
   return cleaned || 'EarthquakeRelief';
 }
 
+function ellipsize(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let line = `${text.slice(0, -2)}…`;
+  while (ctx.measureText(line).width > maxWidth && line.length > 2) {
+    line = `${line.slice(0, -2)}…`;
+  }
+  return line;
+}
+
 function wrapTextLines(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -50,25 +63,30 @@ function wrapTextLines(
   const words = isCjk ? Array.from(text) : text.split(/\s+/);
   const joiner = isCjk ? '' : ' ';
   const lines: string[] = [];
-  let current = '';
+  let index = 0;
 
-  for (const word of words) {
-    const candidate = current ? `${current}${joiner}${word}` : word;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      current = candidate;
-    } else {
-      if (current) lines.push(current);
-      current = word;
-      if (lines.length === maxLines - 1) break;
+  while (index < words.length && lines.length < maxLines) {
+    const isLastLine = lines.length === maxLines - 1;
+    let line = words[index];
+    index += 1;
+    // Fill the line greedily; on the last allowed line, keep appending until
+    // the next word would overflow, then ellipsize the remainder.
+    while (index < words.length) {
+      const candidate = `${line}${joiner}${words[index]}`;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        line = candidate;
+        index += 1;
+      } else {
+        break;
+      }
     }
+    lines.push(
+      isLastLine && index < words.length
+        ? ellipsize(ctx, `${line}…`, maxWidth)
+        : ellipsize(ctx, line, maxWidth),
+    );
   }
-  if (current && lines.length < maxLines) {
-    let finalLine = current;
-    while (ctx.measureText(finalLine).width > maxWidth && finalLine.length > 4) {
-      finalLine = `${finalLine.slice(0, -2)}…`;
-    }
-    lines.push(finalLine);
-  }
+
   return lines;
 }
 
