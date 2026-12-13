@@ -40,10 +40,17 @@ interface DurableObjectStateLike {
   storage: DurableObjectStorageLike;
 }
 
+interface VersionMetadata {
+  id?: string;
+  tag?: string;
+  timestamp?: string;
+}
+
 interface WorkerEnv {
   ASSETS: AssetsFetcher;
   CANDLES_KV?: KVNamespaceLike;
   CANDLE_COUNTER?: DurableObjectNamespaceLike;
+  CF_VERSION_METADATA?: VersionMetadata;
 }
 
 const GLOBAL_TOTAL_KEY = 'candles:global_total';
@@ -437,6 +444,48 @@ function hreflangLinks(origin: string): string {
   return alternates.join('\n    ');
 }
 
+interface EdgeCacheLike {
+  match(request: Request): Promise<Response | undefined>;
+  put(request: Request, response: Response): Promise<void>;
+}
+
+const SHELL_CACHE_TTL_SECONDS = 5 * 60;
+
+function getEdgeCache(): EdgeCacheLike | null {
+  const storage = (globalThis as { caches?: { default?: EdgeCacheLike } }).caches;
+  return storage?.default ?? null;
+}
+
+/**
+ * Deploy identifier for shell cache keys. The version id changes on every
+ * deploy, so old entries are never reused. If the binding is unavailable,
+ * fall back to the shell asset's ETag; when neither exists the shell is not
+ * cached, since a stale document could reference deleted hashed bundles.
+ */
+async function shellCacheVersion(request: Request, env: WorkerEnv): Promise<string | null> {
+  if (env.CF_VERSION_METADATA?.id) return env.CF_VERSION_METADATA.id;
+  try {
+    const head = await env.ASSETS.fetch(
+      new Request(new URL('/index.html', request.url), { method: 'HEAD' }),
+    );
+    return head.headers.get('etag') ?? head.headers.get('last-modified');
+  } catch {
+    return null;
+  }
+}
+
+/** Client-facing shell response: never cached by the browser. */
+function shellClientResponse(body: BodyInit | null, cacheStatus: string): Response {
+  return new Response(body, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Shell-Cache': cacheStatus,
+    },
+  });
+}
+
 /**
  * Serves the app shell with language-specific metadata. The English root is
  * x-default; each language lives at its own URL so crawlers never see
@@ -458,9 +507,36 @@ async function renderLocalizedShell(request: Request, env: WorkerEnv, localeCode
   const preloadTag = fontPreload[info.code]
     ? `<link rel="preload" href="${fontPreload[info.code]}" as="font" type="font/woff2" crossorigin />`
     : '';
+  // Only the English root needs the country hint: explicit language URLs win
+  // before country detection, so caching non-English shells per country would
+  // multiply cache entries for no behavioural gain.
   const country =
-    request.headers.get('CF-IPCountry') ??
-    ((request as unknown as { cf?: { country?: string } }).cf?.country ?? '');
+    info.code === 'en'
+      ? request.headers.get('CF-IPCountry') ??
+        ((request as unknown as { cf?: { country?: string } }).cf?.country ?? '')
+      : '';
+
+  // The only per-request field in the shell is the country meta, so cache one
+  // copy per locale + country at the edge. Browsers still receive no-store.
+  const cache = getEdgeCache();
+  const cacheVersion = cache ? await shellCacheVersion(request, env) : null;
+  const cacheKey =
+    cache && cacheVersion
+      ? new Request(
+          new URL(
+            `/__seismoscope_shell/${encodeURIComponent(info.code)}/${encodeURIComponent(country || 'ZZ')}/${encodeURIComponent(cacheVersion)}`,
+            request.url,
+          ).toString(),
+        )
+      : null;
+  if (cache && cacheKey) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) return shellClientResponse(hit.body, 'HIT');
+    } catch {
+      // A cache read failure must never prevent rendering.
+    }
+  }
 
   const indexRes = await env.ASSETS.fetch(new Request(new URL('/index.html', request.url)));
   let html = await indexRes.text();
@@ -534,7 +610,7 @@ async function renderLocalizedShell(request: Request, env: WorkerEnv, localeCode
     )
     .replace(
       '</head>',
-      `  <meta name="cf-ipcountry" content="${escapeHtml(country)}" />
+      `  ${country ? `<meta name="cf-ipcountry" content="${escapeHtml(country)}" />` : ''}
     <meta property="og:locale" content="${meta.ogLocale}" />
     ${preloadTag}
     ${hreflangLinks(origin)}
@@ -599,13 +675,23 @@ async function renderLocalizedShell(request: Request, env: WorkerEnv, localeCode
     html = html.replace(/<link rel="preload" href="\/fonts\/plus-jakarta-sans[^"]*"[^>]*\/>\s*/g, '');
   }
 
-  return new Response(html, {
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
+  if (cache && cacheKey) {
+    try {
+      await cache.put(
+        cacheKey,
+        new Response(html, {
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': `public, max-age=${SHELL_CACHE_TTL_SECONDS}`,
+          },
+        }),
+      );
+    } catch {
+      // Cache writes are best-effort.
+    }
+  }
+
+  return shellClientResponse(html, cacheKey ? 'MISS' : 'BYPASS');
 }
 
 interface ContentPageOptions {
@@ -929,13 +1015,13 @@ const LANGUAGE_ROUTE_PATTERN = 'zh-cn|zh-tw|vi|ja|ko|es|it|fr|de|hi|id';
  */
 function normalizeRoutePath(pathname: string): string | null {
   const lower = pathname.toLowerCase();
-  const home = lower.match(new RegExp(`^/(${LANGUAGE_ROUTE_PATTERN})/+$`));
+  const home = lower.match(new RegExp(`^/(${LANGUAGE_ROUTE_PATTERN})/*$`));
   if (home) return `/${home[1]}/`;
   const page = lower.match(
-    new RegExp(`^/(${LANGUAGE_ROUTE_PATTERN})/(about|data-sources|how-to-read)/+$`),
+    new RegExp(`^/(${LANGUAGE_ROUTE_PATTERN})/(about|data-sources|how-to-read)/*$`),
   );
   if (page) return `/${page[1]}/${page[2]}`;
-  const englishPage = lower.match(/^\/(about|data-sources|how-to-read)\/+$/);
+  const englishPage = lower.match(/^\/(about|data-sources|how-to-read)\/*$/);
   if (englishPage) return `/${englishPage[1]}`;
   return null;
 }
@@ -948,16 +1034,30 @@ export default {
       url.hostname === 'seismoscope.live' || url.hostname === 'www.seismoscope.live';
     const publicOrigin = isProductionHost ? SITE_ORIGIN : url.origin;
 
-    // Mixed-case and trailing-slash variants 301 to the canonical address.
-    // The www host is folded into the same hop so it never costs two redirects.
-    // Plain-HTTP enforcement is left to the zone's Always Use HTTPS setting:
-    // wrangler dev presents production hosts to the Worker, so a protocol check
-    // here would loop in local preview.
-    // `/index.html` canonicalizes to `/` so the www + index combination is one hop.
+    // CF-Visitor is added by Cloudflare's edge and reflects the client scheme;
+    // it is absent in wrangler dev, so enforcing HTTPS here cannot loop local
+    // previews (where the Worker is presented with a production hostname).
+    let visitorScheme: string | undefined;
+    const visitorHeader = request.headers.get('CF-Visitor');
+    if (visitorHeader) {
+      try {
+        visitorScheme = (JSON.parse(visitorHeader) as { scheme?: string }).scheme;
+      } catch {
+        // Ignore malformed header and treat the request as HTTPS.
+      }
+    }
+    const isPlainHttp = visitorScheme === 'http';
+
+    // Mixed-case, trailing-slash, plain-HTTP and www variants all 301 to the
+    // canonical HTTPS address in a single hop. `/index.html` canonicalizes to
+    // `/` so the www + index combination is also one hop.
     const canonicalPath =
       url.pathname === '/index.html' ? '/' : normalizeRoutePath(url.pathname);
     const pathNeedsRedirect = canonicalPath !== null && canonicalPath !== url.pathname;
-    if (url.hostname === 'www.seismoscope.live' || (isProductionHost && pathNeedsRedirect)) {
+    if (
+      url.hostname === 'www.seismoscope.live' ||
+      (isProductionHost && (pathNeedsRedirect || isPlainHttp))
+    ) {
       return Response.redirect(`${SITE_ORIGIN}${canonicalPath ?? url.pathname}${url.search}`, 301);
     }
     if (pathNeedsRedirect) {
