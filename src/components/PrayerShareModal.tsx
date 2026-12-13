@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, Image as ImageIcon, X } from 'lucide-react';
 import type { EarthquakeEvent } from '../types/seismic';
+import { useI18n } from '../i18n';
 import {
   buildPrayerShareCopy,
   buildXShareUrl,
@@ -17,6 +18,7 @@ interface PrayerShareModalProps {
 export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareModalProps) {
   // Freeze the earthquake snapshot for the modal's lifetime: the parent swaps
   // the event object on every 60s poll, which used to reset the share card.
+  const { t, locale } = useI18n();
   const [frozenEvent] = useState(event);
   const [frozenTotal] = useState(globalTotal);
 
@@ -35,7 +37,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
   const appUrl =
     typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '';
   // Same earthquake + same day reuses the same card (and share URL).
-  const shareId = useMemo(() => buildShareId(frozenEvent), [frozenEvent]);
+  const shareId = useMemo(() => buildShareId(frozenEvent, locale), [frozenEvent, locale]);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,7 +53,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
       // 1. Reuse the card cached locally for this event/day.
       const cached = readShareCache(cacheKey);
       if (cached) {
-        const restored = await restoreFromShareUrl(cached, frozenEvent, frozenTotal).catch(() => null);
+        const restored = await restoreFromShareUrl(cached, frozenEvent, frozenTotal, locale).catch(() => null);
         if (cancelled) return;
         if (restored) {
           setAssets(restored);
@@ -70,7 +72,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
           const data = (await head.json()) as { ok?: boolean; url?: string };
           if (data.ok && data.url) {
             const absolute = new URL(data.url, window.location.origin).toString();
-            const restored = await restoreFromShareUrl(absolute, frozenEvent, frozenTotal).catch(() => null);
+            const restored = await restoreFromShareUrl(absolute, frozenEvent, frozenTotal, locale).catch(() => null);
             if (cancelled) return;
             if (restored) {
               setAssets(restored);
@@ -87,7 +89,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
       }
 
       // 3. Generate a fresh card and upload it under the deterministic id.
-      const generated = await generatePrayerShareAssets(frozenEvent, frozenTotal, appUrl);
+      const generated = await generatePrayerShareAssets(frozenEvent, frozenTotal, appUrl, locale);
       if (cancelled) return;
       setAssets(generated);
       setCustomCopy(generated.shareText);
@@ -120,14 +122,14 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
           window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
         if (!isLocalPreview) throw uploadError;
         // Local preview has no Worker: keep the generated card for inspection.
-        setPrepError('Share link requires the deployed Worker; card preview is still available.');
+        setPrepError(t('Share link requires the deployed Worker; card preview is still available.'));
         setPreparing(false);
       }
     };
 
     run().catch(() => {
       if (cancelled) return;
-      setPrepError('Could not prepare the share card.');
+      setPrepError(t('Could not prepare the share card.'));
       setPreparing(false);
     });
 
@@ -234,7 +236,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Share earthquake prayer tribute on X"
+      aria-label={t('Share earthquake prayer tribute on X')}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#02040a]/80"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -245,7 +247,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
         <div className="px-5 py-3.5 border-b border-slate-400/14 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-slate-100">
-              Share Prayer Tribute on X
+              {t('Share Prayer Tribute on X')}
             </h2>
             <p className="text-xs text-slate-400 truncate mt-0.5">
               M{event.magnitude.toFixed(1)} · {event.regionShort || event.place}
@@ -254,7 +256,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close share dialog"
+            aria-label={t('Close share dialog')}
             className="w-8 h-8 rounded-lg cmd-tile flex items-center justify-center text-slate-400 hover:text-slate-100 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
@@ -268,12 +270,12 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
             {assets?.dataUrl ? (
               <img
                 src={assets.dataUrl}
-                alt={`Prayer tribute card for ${event.regionShort || event.place}`}
+                alt={t('Prayer tribute card for {place}', { place: event.regionShort || event.place })}
                 className="w-full h-full object-contain block"
               />
             ) : (
               <span className="font-mono text-xs text-slate-500">
-                Rendering prayer tribute card...
+                {t('Rendering prayer tribute card...')}
               </span>
             )}
           </div>
@@ -285,7 +287,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
                 htmlFor="prayer-share-copy"
                 className="font-mono text-[11px] uppercase tracking-wider text-slate-400"
               >
-                English Post Copy &amp; App Link
+                {t('Post Copy & App Link')}
               </label>
               <button
                 type="button"
@@ -293,7 +295,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
                 className="text-[11px] font-medium text-cyan-300 hover:text-cyan-200 flex items-center gap-1 cursor-pointer"
               >
                 {copiedText ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedText ? 'Copied' : 'Copy text + link'}</span>
+                <span>{copiedText ? t('Copied') : t('Copy text + link')}</span>
               </button>
             </div>
             <textarea
@@ -304,7 +306,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
               className="w-full rounded-xl bg-[#04070f] border border-slate-400/16 px-3.5 py-2.5 text-xs leading-relaxed text-slate-100 focus:outline-none focus:border-amber-300/45 resize-none"
             />
             <div className="font-mono text-[11px] text-slate-400 truncate">
-              Link included: <span className="text-slate-300">{shareUrl ?? 'Preparing share card…'}</span>
+              {t('Link included:')} <span className="text-slate-300">{shareUrl ?? t('Preparing share card…')}</span>
             </div>
           </div>
 
@@ -322,7 +324,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
                 ) : (
                   <Download className="w-3.5 h-3.5" />
                 )}
-                <span>{downloaded ? 'Saved PNG' : 'Download Image'}</span>
+                <span>{downloaded ? t('Saved PNG') : t('Download Image')}</span>
               </button>
 
               <button
@@ -336,7 +338,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
                 ) : (
                   <ImageIcon className="w-3.5 h-3.5" />
                 )}
-                <span>{copiedImage ? 'Image Copied' : 'Copy Image'}</span>
+                <span>{copiedImage ? t('Image Copied') : t('Copy Image')}</span>
               </button>
             </div>
 
@@ -348,7 +350,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
                 className="h-9 px-4 rounded-lg bg-slate-100 hover:bg-white text-slate-950 text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap"
               >
                 <XLogoSvg />
-                <span>Share on X</span>
+                <span>{t('Share on X')}</span>
                 <ExternalLink className="w-3.5 h-3.5 opacity-70" />
               </a>
             ) : (
@@ -357,7 +359,7 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
                 className="h-9 px-4 rounded-lg bg-slate-100/50 text-slate-950/60 text-xs font-semibold flex items-center gap-2 whitespace-nowrap cursor-not-allowed"
               >
                 <XLogoSvg />
-                <span>{prepError ? 'Share unavailable' : 'Preparing card…'}</span>
+                <span>{prepError ? t('Share unavailable') : t('Preparing card…')}</span>
               </span>
             )}
           </div>
@@ -370,15 +372,15 @@ export function PrayerShareModal({ event, globalTotal, onClose }: PrayerShareMod
                 onClick={() => setRetryNonce((n) => n + 1)}
                 className="underline underline-offset-2 hover:text-amber-200 cursor-pointer"
               >
-                Retry
+                {t('Retry')}
               </button>
             </div>
           )}
 
           <p className="text-[11px] text-slate-400 leading-relaxed">
             {copyImageError
-              ? 'Your browser blocked direct image clipboard copy — click Download Image and attach the PNG to your X post.'
-              : 'Tip: Download or Copy the image above, then paste or attach it directly inside the X composer alongside your pre-filled text and link.'}
+              ? t('Your browser blocked direct image clipboard copy — click Download Image and attach the PNG to your X post.')
+              : t('Tip: Download or Copy the image above, then paste or attach it directly inside the X composer alongside your pre-filled text and link.')}
           </p>
         </div>
       </div>
@@ -420,7 +422,7 @@ function shortHash(value: string): string {
 }
 
 /** Deterministic per-event, per-day share id so the same quake reuses one card. */
-function buildShareId(event: EarthquakeEvent): string {
+function buildShareId(event: EarthquakeEvent, locale: string): string {
   const now = new Date();
   const dateKey = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
     now.getDate(),
@@ -430,7 +432,9 @@ function buildShareId(event: EarthquakeEvent): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '')
     .slice(0, 40);
-  return `d${dateKey}-${location || 'event'}-${shortHash(`${event.id}:${dateKey}`)}`;
+  // The rendered card is localized, so the cache key must include the locale;
+  // otherwise the first visitor's language would be served to everyone.
+  return `d${dateKey}-${location || 'event'}-${shortHash(`${event.id}:${dateKey}:${locale}`)}`;
 }
 
 /** Drops cached share entries older than a few days. */
@@ -506,6 +510,7 @@ async function restoreFromShareUrl(
   url: string,
   event: EarthquakeEvent,
   globalTotal: number,
+  locale = 'en',
 ): Promise<PrayerShareAssets> {
   const match = url.match(/\/s\/([^/?#]+)/);
   if (!match) throw new Error('Invalid share URL');
@@ -514,7 +519,7 @@ async function restoreFromShareUrl(
   if (!res.ok) throw new Error('Share image missing');
   const blob = await res.blob();
   const dataUrl = await blobToDataUrl(blob);
-  const shareText = buildPrayerShareCopy(event, globalTotal);
+  const shareText = buildPrayerShareCopy(event, globalTotal, locale);
   return {
     dataUrl,
     blob,

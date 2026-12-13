@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import type { EarthquakeEvent, StationLink } from '../types/seismic';
+import { useI18n } from '../i18n';
 import {
   evaluateSeismicTraces,
   formatCoords,
@@ -72,6 +73,7 @@ export function WaveformAnalysisPanel({
   onClose,
   embedded = false,
 }: WaveformAnalysisPanelProps) {
+  const { t, formatNumber } = useI18n();
   const tracesCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const specCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [hover, setHover] = useState<HoverReadout | null>(null);
@@ -180,9 +182,9 @@ export function WaveformAnalysisPanel({
 
       // Draw the 3 stacked glowing traces
       const channels = [
-        { key: 'pWave' as const, color: '#A3E635', glow: 'rgba(163, 230, 53, 0.22)', label: 'P-WAVE · Z', center: centers[0] },
-        { key: 'sWave' as const, color: '#22D3EE', glow: 'rgba(34, 211, 238, 0.22)', label: 'S-WAVE · N', center: centers[1] },
-        { key: 'surfaceWave' as const, color: '#F59E0B', glow: 'rgba(245, 158, 11, 0.22)', label: 'SURFACE · E', center: centers[2] },
+        { key: 'pWave' as const, color: '#A3E635', glow: 'rgba(163, 230, 53, 0.22)', label: t('P-WAVE · Z'), center: centers[0] },
+        { key: 'sWave' as const, color: '#22D3EE', glow: 'rgba(34, 211, 238, 0.22)', label: t('S-WAVE · N'), center: centers[1] },
+        { key: 'surfaceWave' as const, color: '#F59E0B', glow: 'rgba(245, 158, 11, 0.22)', label: t('SURFACE · E'), center: centers[2] },
       ];
 
       const samples = Math.min(460, Math.max(200, Math.floor(w * 0.72)));
@@ -389,7 +391,7 @@ export function WaveformAnalysisPanel({
               <span aria-hidden="true">·</span>
               <span>{formatUtcClock(event.time)} UTC</span>
               <span aria-hidden="true">·</span>
-              <span>{severity.label}</span>
+              <span>{t(severity.label)}</span>
             </div>
           </div>
         </div>
@@ -419,7 +421,7 @@ export function WaveformAnalysisPanel({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close waveform analysis panel"
+              aria-label={t('Close waveform analysis panel')}
               className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -462,16 +464,16 @@ export function WaveformAnalysisPanel({
           {/* Heat-Strip Spectrogram (Teal-to-Magenta) */}
           <div className="shrink-0">
             <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 mb-1.5 px-0.5">
-              <span>Spectrogram · 0.1–15.0 Hz</span>
+              <span>{t('Spectrogram · 0.1–15.0 Hz')}</span>
               <div className="flex items-center gap-2">
-                <span>Low</span>
+                <span>{t('Low')}</span>
                 <span
                   className="inline-block w-20 h-2 rounded-sm"
                   style={{
                     background: 'linear-gradient(90deg, #070c18 0%, #0d9488 38%, #a855f7 74%, #ec4899 100%)',
                   }}
                 />
-                <span>Peak dB</span>
+                <span>{t('Peak dB')}</span>
               </div>
             </div>
             <div
@@ -500,35 +502,35 @@ export function WaveformAnalysisPanel({
         <div className="w-full md:w-[196px] shrink-0 border-t md:border-t-0 md:border-l border-slate-400/12 p-4 flex flex-col justify-between gap-2.5 bg-[#070a12]/60">
           <div className="grid grid-cols-3 md:grid-cols-1 gap-2.5">
             <MetricBlock
-              label="Hypocenter Depth"
+              label={t('Hypocenter Depth')}
               value={event.depthKm.toFixed(1)}
               unit="km"
             />
             <MetricBlock
-              label="P-Wave Arrival"
+              label={t('P-Wave Arrival')}
               value={activeLink ? activeLink.pArrivalSec.toFixed(1) : '--'}
               unit="sec"
               accent="#A3E635"
             />
             <MetricBlock
-              label="S–P Travel Lag"
+              label={t('S–P Travel Lag')}
               value={activeLink ? spLagSec.toFixed(1) : '--'}
               unit="sec"
               accent="#22D3EE"
             />
             <MetricBlock
-              label="Est. Peak Accel"
+              label={t('Est. Peak Accel')}
               value={activeLink ? activeLink.estimatedPgaPctG.toFixed(2) : '--'}
               unit="%g"
               accent="#F59E0B"
             />
             <MetricBlock
-              label="Station Distance"
-              value={activeLink ? Math.round(activeLink.distanceKm).toLocaleString() : '--'}
+              label={t('Station Distance')}
+              value={activeLink ? formatNumber(Math.round(activeLink.distanceKm)) : '--'}
               unit="km"
             />
             <MetricBlock
-              label="Back Azimuth"
+              label={t('Back Azimuth')}
               value={activeLink ? Math.round(activeLink.azimuthDeg).toString() : '--'}
               unit="deg"
             />

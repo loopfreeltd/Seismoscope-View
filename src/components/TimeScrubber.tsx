@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { Pause, Play } from 'lucide-react';
 import type { EarthquakeEvent } from '../types/seismic';
+import { useI18n } from '../i18n';
 
 interface TimeScrubberProps {
   events: EarthquakeEvent[];
@@ -24,6 +25,7 @@ export function TimeScrubber({
   isPlaying,
   onTogglePlay,
 }: TimeScrubberProps) {
+  const { t } = useI18n();
   const trackRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
 
@@ -73,13 +75,13 @@ export function TimeScrubber({
 
   return (
     <aside
-      aria-label="24-hour seismic time scrubber"
+      aria-label={t('24-hour seismic time scrubber')}
       className="w-[50px] shrink-0 h-full cmd-panel rounded-xl py-3 flex flex-col items-center justify-between select-none"
     >
       {/* Top label */}
       <div className="text-center">
         <div className="font-mono text-[10px] font-semibold text-cyan-300 tabular-nums">
-          {scrubberPosition >= 0.99 ? 'LIVE' : `-${hoursAgo}h`}
+          {scrubberPosition >= 0.99 ? t('LIVE') : `-${hoursAgo}h`}
         </div>
       </div>
 
@@ -88,7 +90,7 @@ export function TimeScrubber({
         ref={trackRef}
         role="slider"
         tabIndex={0}
-        aria-label="Time window scrub handle"
+        aria-label={t('Time window scrub handle')}
         aria-valuemin={0}
         aria-valuemax={windowHours}
         aria-valuenow={Math.round(scrubberPosition * windowHours)}
@@ -141,8 +143,8 @@ export function TimeScrubber({
       <button
         type="button"
         onClick={onTogglePlay}
-        aria-label={isPlaying ? 'Pause time replay' : 'Play time replay'}
-        title={isPlaying ? 'Pause replay' : 'Replay time window'}
+        aria-label={t(isPlaying ? 'Pause time replay' : 'Play time replay')}
+        title={t(isPlaying ? 'Pause replay' : 'Replay time window')}
         className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-cyan-200 hover:bg-slate-800/80 border border-slate-400/12 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
       >
         {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}

@@ -255,6 +255,236 @@ function escapeHtml(value: string): string {
 }
 
 const GITHUB_URL = 'https://github.com/loopfreeltd/Seismoscope-View';
+// Canonical origin must never follow the request scheme: the apex answers
+// plain HTTP with 200 today, which would otherwise emit http:// canonicals.
+const SITE_ORIGIN = 'https://seismoscope.live';
+
+import { LOCALES, getLocaleInfo } from '../src/i18n/locales';
+import { SITE_META } from '../src/i18n/meta';
+import type { PagesModule } from './pages/types';
+import PAGES_EN from './pages/en';
+import PAGES_ZH_CN from './pages/zh-CN';
+import PAGES_ZH_TW from './pages/zh-TW';
+import PAGES_VI from './pages/vi';
+import PAGES_JA from './pages/ja';
+import PAGES_KO from './pages/ko';
+import PAGES_ES from './pages/es';
+import PAGES_IT from './pages/it';
+import PAGES_FR from './pages/fr';
+import PAGES_DE from './pages/de';
+import PAGES_HI from './pages/hi';
+import PAGES_ID from './pages/id';
+
+const PAGES: Record<string, PagesModule> = {
+  en: PAGES_EN,
+  'zh-CN': PAGES_ZH_CN,
+  'zh-TW': PAGES_ZH_TW,
+  vi: PAGES_VI,
+  ja: PAGES_JA,
+  ko: PAGES_KO,
+  es: PAGES_ES,
+  it: PAGES_IT,
+  fr: PAGES_FR,
+  de: PAGES_DE,
+  hi: PAGES_HI,
+  id: PAGES_ID,
+};
+
+type PageKey = 'about' | 'dataSources' | 'howToRead';
+
+const PAGE_PATH_TO_KEY: Record<string, PageKey> = {
+  '/about': 'about',
+  '/data-sources': 'dataSources',
+  '/how-to-read': 'howToRead',
+};
+
+const PAGE_KEY_TO_PATH: Record<PageKey, string> = {
+  about: 'about',
+  dataSources: 'data-sources',
+  howToRead: 'how-to-read',
+};
+
+function renderSitePage(origin: string, localeCode: string, pageKey: PageKey): Response {
+  const info = getLocaleInfo(localeCode);
+  const pages = PAGES[info.code] ?? PAGES_EN;
+  const pathSegment = PAGE_KEY_TO_PATH[pageKey];
+  const base = info.slug ? `/${info.slug}` : '';
+  const canonical = `${origin}${base}/${pathSegment}`;
+  const alternates =
+    LOCALES.map(
+      (l) =>
+        `<link rel="alternate" hreflang="${l.htmlLang}" href="${origin}${l.slug ? `/${l.slug}` : ''}/${pathSegment}" />`,
+    ).join('\n    ') + `\n    <link rel="alternate" hreflang="x-default" href="${origin}/${pathSegment}" />`;
+  const meta = pages.meta[pageKey];
+
+  return new Response(
+    renderContentPage({
+      title: meta.title,
+      description: meta.description,
+      canonical,
+      body: pages[pageKey],
+      lang: info.htmlLang,
+      ogLocale: (SITE_META[info.code] ?? SITE_META.en).ogLocale,
+      chrome: pages.chrome,
+      base,
+      alternates,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: meta.title,
+        description: meta.description,
+        url: canonical,
+        inLanguage: info.htmlLang,
+        isPartOf: {
+          '@type': 'WebSite',
+          name: 'Seismoscope Global',
+          url: `${origin}/`,
+        },
+      },
+    }),
+    {
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    },
+  );
+}
+
+function hreflangLinks(origin: string): string {
+  const alternates = LOCALES.map((l) => {
+    const href = l.slug ? `${origin}/${l.slug}/` : `${origin}/`;
+    return `<link rel="alternate" hreflang="${l.htmlLang}" href="${href}" />`;
+  });
+  alternates.push(`<link rel="alternate" hreflang="x-default" href="${origin}/" />`);
+  return alternates.join('\n    ');
+}
+
+/**
+ * Serves the app shell with language-specific metadata. The English root is
+ * x-default; each language lives at its own URL so crawlers never see
+ * IP-dependent content at a single address.
+ */
+async function renderLocalizedShell(request: Request, env: WorkerEnv, localeCode: string): Promise<Response> {
+  const info = getLocaleInfo(localeCode);
+  const meta = SITE_META[info.code] ?? SITE_META.en;
+  const origin = SITE_ORIGIN;
+  const canonical = info.slug ? `${origin}/${info.slug}/` : `${origin}/`;
+  const fontPreload: Record<string, string> = {
+    'zh-CN': '/fonts/i18n/noto-sans-sc-v2.woff2',
+    'zh-TW': '/fonts/i18n/noto-sans-tc-v2.woff2',
+    ja: '/fonts/i18n/noto-sans-jp-v2.woff2',
+    ko: '/fonts/i18n/noto-sans-kr-v2.woff2',
+    hi: '/fonts/i18n/noto-sans-devanagari-v2.woff2',
+    vi: '/fonts/i18n/plus-jakarta-vietnamese-v2.woff2',
+  };
+  const preloadTag = fontPreload[info.code]
+    ? `<link rel="preload" href="${fontPreload[info.code]}" as="font" type="font/woff2" crossorigin />`
+    : '';
+  const country =
+    request.headers.get('CF-IPCountry') ??
+    ((request as unknown as { cf?: { country?: string } }).cf?.country ?? '');
+
+  const indexRes = await env.ASSETS.fetch(new Request(new URL('/index.html', request.url)));
+  let html = await indexRes.text();
+
+  html = html
+    .replace(/<html lang="[^"]*"/, `<html lang="${info.htmlLang}"`)
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(meta.title)}</title>`)
+    .replace(
+      /<meta\s+name="description"[\s\S]*?\/>/,
+      `<meta name="description" content="${escapeHtml(meta.description)}" />`,
+    )
+    .replace(
+      /<link rel="canonical" href="[^"]*"\s*\/>/,
+      `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:title"[\s\S]*?\/>/,
+      `<meta property="og:title" content="${escapeHtml(meta.title)}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:description"[\s\S]*?\/>/,
+      `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:url"[\s\S]*?\/>/,
+      `<meta property="og:url" content="${canonical}" />`,
+    )
+    .replace(
+      /<meta\s+name="twitter:title"[\s\S]*?\/>/,
+      `<meta name="twitter:title" content="${escapeHtml(meta.title)}" />`,
+    )
+    .replace(
+      /<meta\s+name="twitter:description"[\s\S]*?\/>/,
+      `<meta name="twitter:description" content="${escapeHtml(meta.description)}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:image:alt"[\s\S]*?\/>/,
+      `<meta property="og:image:alt" content="${escapeHtml(meta.title)}" />`,
+    )
+    .replace(
+      /<meta\s+name="twitter:image:alt"[\s\S]*?\/>/,
+      `<meta name="twitter:image:alt" content="${escapeHtml(meta.title)}" />`,
+    )
+    .replace(
+      /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
+      `<script type="application/ld+json">${JSON.stringify({
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'WebSite',
+            '@id': `${canonical}#website`,
+            url: canonical,
+            name: 'Seismoscope Global',
+            description: meta.description,
+            inLanguage: info.htmlLang,
+          },
+          {
+            '@type': 'WebApplication',
+            '@id': `${canonical}#app`,
+            name: 'Seismoscope Global',
+            url: canonical,
+            applicationCategory: 'UtilitiesApplication',
+            operatingSystem: 'Any',
+            browserRequirements: 'Requires WebGL',
+            isAccessibleForFree: true,
+            inLanguage: info.htmlLang,
+            offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+          },
+        ],
+      }).replace(/</g, '\\u003c')}</script>`,
+    )
+    .replace(
+      '</head>',
+      `  <meta name="cf-ipcountry" content="${escapeHtml(country)}" />
+    <meta property="og:locale" content="${meta.ogLocale}" />
+    ${preloadTag}
+    ${hreflangLinks(origin)}
+  </head>`,
+    );
+
+  // The shell's noscript copy is English; on a localized URL it would be the
+  // only readable text a crawler sees, contradicting the localized meta.
+  if (info.code !== 'en') {
+    html = html.replace(/<noscript>[\s\S]*?<\/noscript>\s*/g, '');
+  }
+  // CJK/Devanagari shells render with their own Noto face, so the Latin display
+  // font preloads only compete for bandwidth. The mono face (numbers, LIVE)
+  // still loads on demand when used.
+  if (['zh-CN', 'zh-TW', 'ja', 'ko', 'hi'].includes(info.code)) {
+    html = html.replace(/<link rel="preload" href="\/fonts\/plus-jakarta-sans[^"]*"[^>]*\/>\s*/g, '');
+  }
+
+  return new Response(html, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
 
 interface ContentPageOptions {
   title: string;
@@ -264,7 +494,43 @@ interface ContentPageOptions {
   ogType?: string;
   body: string;
   jsonLd: unknown;
+  lang?: string;
+  ogLocale?: string;
+  alternates?: string;
+  chrome?: PageChrome;
+  base?: string;
+  robots?: string;
 }
+
+/** Self-hosted locale faces, shared with the app shell, keyed by `<html lang>`. */
+const CONTENT_PAGE_FONTS: Record<string, { family: string; src: string }> = {
+  'zh-CN': { family: 'SZN SC', src: '/fonts/i18n/noto-sans-sc-v2.woff2' },
+  'zh-TW': { family: 'SZN TC', src: '/fonts/i18n/noto-sans-tc-v2.woff2' },
+  ja: { family: 'SZN JP', src: '/fonts/i18n/noto-sans-jp-v2.woff2' },
+  ko: { family: 'SZN KR', src: '/fonts/i18n/noto-sans-kr-v2.woff2' },
+  hi: { family: 'SZN Devanagari', src: '/fonts/i18n/noto-sans-devanagari-v2.woff2' },
+  vi: { family: 'Plus Jakarta Sans', src: '/fonts/i18n/plus-jakarta-vietnamese-v2.woff2' },
+};
+
+interface PageChrome {
+  about: string;
+  dataSources: string;
+  howToRead: string;
+  github: string;
+  freeForever: string;
+  noAds: string;
+  openSource: string;
+}
+
+const ENGLISH_CHROME: PageChrome = {
+  about: 'About',
+  dataSources: 'Data sources',
+  howToRead: 'How to read',
+  github: 'GitHub',
+  freeForever: 'Free forever',
+  noAds: 'No ads',
+  openSource: 'Open source',
+};
 
 /** Shared shell for the server-rendered, crawlable content pages. */
 function renderContentPage(options: ContentPageOptions): string {
@@ -273,6 +539,18 @@ function renderContentPage(options: ContentPageOptions): string {
   const canonical = escapeHtml(options.canonical);
   const image = options.image ? escapeHtml(options.image) : '';
   const jsonLd = JSON.stringify(options.jsonLd).replace(/</g, '\\u003c');
+  const lang = options.lang ?? 'en';
+  const ogLocale = options.ogLocale ?? 'en_US';
+  const chrome = options.chrome ?? ENGLISH_CHROME;
+  const base = options.base ?? '';
+  const robots = options.robots ?? 'index,follow,max-image-preview:large';
+  const font = CONTENT_PAGE_FONTS[lang];
+  const fontFace = font
+    ? `@font-face { font-family: '${font.family}'; src: url('${font.src}') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }`
+    : '';
+  const fontFamily = font
+    ? `'${font.family}', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
+    : '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
   const imageTags = image
     ? `
     <meta property="og:image" content="${image}" />
@@ -282,13 +560,13 @@ function renderContentPage(options: ContentPageOptions): string {
     : '';
 
   return `<!doctype html>
-<html lang="en">
+<html lang="${lang}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${title}</title>
     <meta name="description" content="${description}" />
-    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <meta name="robots" content="${robots}" />
     <meta name="theme-color" content="#05080f" />
     <link rel="canonical" href="${canonical}" />
     <link rel="icon" type="image/png" sizes="512x512" href="/seismoscope-icon.png" />
@@ -297,13 +575,16 @@ function renderContentPage(options: ContentPageOptions): string {
     <meta property="og:description" content="${description}" />
     <meta property="og:url" content="${canonical}" />
     <meta property="og:type" content="${options.ogType ?? 'website'}" />
+    <meta property="og:locale" content="${ogLocale}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${title}" />
     <meta name="twitter:description" content="${description}" />${imageTags}
+    ${font ? `<link rel="preload" href="${font.src}" as="font" type="font/woff2" crossorigin />` : ''}
     <style>
       :root { color-scheme: dark; }
       * { box-sizing: border-box; }
-      body { margin: 0; background: #05080f; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.65; }
+      ${fontFace}
+      body { margin: 0; background: #05080f; color: #e2e8f0; font-family: ${fontFamily}; line-height: 1.65; }
       a { color: #67e8f9; text-decoration: none; }
       a:hover { text-decoration: underline; }
       .site { max-width: 860px; margin: 0 auto; padding: 22px 20px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
@@ -324,90 +605,26 @@ function renderContentPage(options: ContentPageOptions): string {
       footer { max-width: 760px; margin: 0 auto; padding: 20px; border-top: 1px solid rgba(148, 163, 184, 0.14); color: #64748b; font-size: 12.5px; display: flex; gap: 14px; flex-wrap: wrap; }
     </style>
     <script type="application/ld+json">${jsonLd}</script>
+    ${options.alternates ?? ''}
   </head>
   <body>
     <header class="site">
-      <a class="brand" href="/">Seismoscope Global</a>
+      <a class="brand" href="${base}/">Seismoscope Global</a>
       <nav>
-        <a href="/about">About</a>
-        <a href="/data-sources">Data sources</a>
-        <a href="/how-to-read">How to read</a>
-        <a href="${GITHUB_URL}" rel="noopener">GitHub</a>
+        <a href="${base}/about">${escapeHtml(chrome.about)}</a>
+        <a href="${base}/data-sources">${escapeHtml(chrome.dataSources)}</a>
+        <a href="${base}/how-to-read">${escapeHtml(chrome.howToRead)}</a>
+        <a href="${GITHUB_URL}" rel="noopener">${escapeHtml(chrome.github)}</a>
       </nav>
     </header>
     <main>${options.body}</main>
     <footer>
-      <span>Free forever · No ads · Open source</span>
+      <span>${escapeHtml(chrome.freeForever)} · ${escapeHtml(chrome.noAds)} · ${escapeHtml(chrome.openSource)}</span>
       <a href="https://seismoscope.live/">seismoscope.live</a>
     </footer>
   </body>
 </html>`;
 }
-
-const ABOUT_BODY = `
-  <h1>About Seismoscope Global</h1>
-  <p class="lead">Seismoscope Global is a free, real-time earthquake monitoring site. It maps live USGS seismic data onto a 3D Earth and offers a quiet way to show solidarity when a major earthquake strikes.</p>
-  <h2>What you can do</h2>
-  <ul>
-    <li>Follow earthquakes worldwide on the 3D globe, filtered by time window and magnitude.</li>
-    <li>See magnitude, depth, coordinates and nearby seismic stations for the selected event.</li>
-    <li>When an M6.0+ earthquake has occurred in the last 24 hours, light a candle and share a tribute card.</li>
-  </ul>
-  <h2>Where the data comes from</h2>
-  <p>The site reads the USGS real-time GeoJSON feeds, NASA satellite imagery and FDSN station coordinates. <a href="/data-sources">See the full data sources</a>.</p>
-  <h2>Free and open source</h2>
-  <p>There are no ads and no paywall, and the project is open source on <a href="${GITHUB_URL}" rel="noopener">GitHub</a>. Contributions and ideas are welcome.</p>
-  <p><a class="cta" href="/">Open the live earthquake map</a></p>
-`;
-
-const DATA_SOURCES_BODY = `
-  <h1>Data sources</h1>
-  <p class="lead">Everything shown on Seismoscope Global comes from public scientific sources.</p>
-  <h2>Earthquakes</h2>
-  <p>Live events come from the <a href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php" rel="noopener">USGS Earthquake Hazards Program</a> summary feeds (past hour, past day, past 7 days, past 30 days). The feeds are refreshed every minute, and the app polls them once a minute.</p>
-  <h2>Earth imagery</h2>
-  <p>The globe uses NASA Blue Marble daytime imagery and NASA Earth Observatory Black Marble night lights (VIIRS).</p>
-  <h2>Seismic stations</h2>
-  <p>Station markers and telemetry arcs use coordinates from the Global Seismographic Network (FDSN/GSN).</p>
-  <h2>Offline fallback</h2>
-  <p>If the USGS feed cannot be reached, the app falls back to a bundled sample snapshot and labels it as offline demo data. Those sample events are illustrative, not live.</p>
-  <p><a class="cta" href="/">Open the live earthquake map</a></p>
-`;
-
-const HOW_TO_READ_BODY = `
-  <h1>How to read the earthquake map</h1>
-  <p class="lead">A quick guide to reading the globe and the live event feed.</p>
-  <h2>Magnitude and intensity</h2>
-  <p>Magnitude measures the energy released at the source. Intensity describes how strongly the ground shook at a particular place, and depends on depth, distance and local soil. A shallow M5 can be felt strongly nearby while a deep M6 may barely be felt.</p>
-  <h2>Event markers</h2>
-  <p>Marker color and size follow magnitude: blue below 3.5, yellow from 3.5, orange from 5.0 and red from 6.0. A pulsing ring marks the currently selected event, which is also shown in the "Current" card above the feed legend.</p>
-  <h2>Depth</h2>
-  <p>Depth is shown in kilometres. Deep earthquakes (hundreds of kilometres) usually produce weaker shaking at the surface than shallow earthquakes of the same magnitude.</p>
-  <h2>The candle vigil</h2>
-  <p>When an M6.0+ earthquake has occurred in the last 24 hours, a vigil bar appears above the seismograph. You can light one candle per event and per day, and share a tribute card. The global count is stored server-side so it stays consistent across visitors.</p>
-  <p><a class="cta" href="/">Open the live earthquake map</a></p>
-`;
-
-const STATIC_PAGES: Record<string, { title: string; description: string; body: string }> = {
-  '/about': {
-    title: 'About Seismoscope Global — free real-time earthquake monitoring',
-    description:
-      'Seismoscope Global is a free, ad-free, open-source earthquake monitor with a live 3D Earth, USGS data and a candle vigil for major events.',
-    body: ABOUT_BODY,
-  },
-  '/data-sources': {
-    title: 'Data sources — Seismoscope Global',
-    description:
-      'Where Seismoscope Global gets its data: USGS real-time earthquake feeds, NASA satellite imagery and FDSN station coordinates.',
-    body: DATA_SOURCES_BODY,
-  },
-  '/how-to-read': {
-    title: 'How to read the earthquake map — Seismoscope Global',
-    description:
-      'Magnitude, intensity, depth and marker colors explained, plus how the candle vigil works.',
-    body: HOW_TO_READ_BODY,
-  },
-};
 
 /**
  * Stores a client-generated prayer card and its OG metadata under a share id.
@@ -551,6 +768,9 @@ async function handleSharePage(request: Request, env: WorkerEnv, id: string, ori
       image,
       ogType: 'article',
       body,
+      // Share cards are user-generated and tied to one event; keep them out of
+      // the index while still following their canonical link to the app.
+      robots: 'noindex, follow',
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'WebPage',
@@ -570,42 +790,71 @@ async function handleSharePage(request: Request, env: WorkerEnv, id: string, ori
   );
 }
 
+const LANGUAGE_ROUTE_PATTERN = 'zh-cn|zh-tw|vi|ja|ko|es|it|fr|de|hi|id';
+
+/**
+ * Canonical path for a known route, or null when the path is not one of ours.
+ * Languages live at `/<slug>/`; content pages at `/<slug>/<page>` (no trailing
+ * slash). Lower-cases and strips redundant slashes so crawlers only ever see
+ * one address per page.
+ */
+function normalizeRoutePath(pathname: string): string | null {
+  const lower = pathname.toLowerCase();
+  const home = lower.match(new RegExp(`^/(${LANGUAGE_ROUTE_PATTERN})/?$`));
+  if (home) return `/${home[1]}/`;
+  const page = lower.match(new RegExp(`^/(${LANGUAGE_ROUTE_PATTERN})/(about|data-sources|how-to-read)/?$`));
+  if (page) return `/${page[1]}/${page[2]}`;
+  const englishPage = lower.match(/^\/(about|data-sources|how-to-read)\/?$/);
+  if (englishPage) return `/${englishPage[1]}`;
+  return null;
+}
+
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
 
+    // The www host 301s to the apex. Plain-HTTP enforcement is left to the
+    // zone's Always Use HTTPS setting: wrangler dev presents production hosts
+    // to the Worker, so a protocol check here would loop in local preview.
+    if (url.hostname === 'www.seismoscope.live') {
+      return Response.redirect(`${SITE_ORIGIN}${url.pathname}${url.search}`, 301);
+    }
+
+    // Mixed-case and trailing-slash variants 301 to the canonical address.
+    const canonicalPath = normalizeRoutePath(url.pathname);
+    if (canonicalPath && canonicalPath !== url.pathname) {
+      return Response.redirect(`${SITE_ORIGIN}${canonicalPath}${url.search}`, 301);
+    }
+
+    // English root (x-default) and per-language app shells.
+    if (url.pathname === '/') {
+      return renderLocalizedShell(request, env, 'en');
+    }
+
+    const langMatch = url.pathname.match(new RegExp(`^/(${LANGUAGE_ROUTE_PATTERN})/$`));
+    if (langMatch) {
+      const info = LOCALES.find((l) => l.slug === langMatch[1]);
+      if (info) {
+        return renderLocalizedShell(request, env, info.code);
+      }
+    }
+
     // Crawlable, server-rendered content pages (no client bundle required).
     const normalizedPath = url.pathname !== '/' ? url.pathname.replace(/\/+$/, '') : '/';
-    const staticPage = STATIC_PAGES[normalizedPath];
-    if (staticPage) {
-      const canonical = `${url.origin}${normalizedPath}`;
-      return new Response(
-        renderContentPage({
-          title: staticPage.title,
-          description: staticPage.description,
-          canonical,
-          body: staticPage.body,
-          jsonLd: {
-            '@context': 'https://schema.org',
-            '@type': 'WebPage',
-            name: staticPage.title,
-            description: staticPage.description,
-            url: canonical,
-            isPartOf: {
-              '@type': 'WebSite',
-              name: 'Seismoscope Global',
-              url: `${url.origin}/`,
-            },
-          },
-        }),
-        {
-          headers: {
-            'Content-Type': 'text/html; charset=utf-8',
-            'Cache-Control': 'public, max-age=3600',
-            'X-Content-Type-Options': 'nosniff',
-          },
-        },
-      );
+    const englishPageKey = PAGE_PATH_TO_KEY[normalizedPath];
+    if (englishPageKey) {
+      return renderSitePage(SITE_ORIGIN, 'en', englishPageKey);
+    }
+
+    const langPageMatch = url.pathname.match(
+      new RegExp(`^/(${LANGUAGE_ROUTE_PATTERN})/(about|data-sources|how-to-read)$`),
+    );
+    if (langPageMatch) {
+      const info = LOCALES.find((l) => l.slug === langPageMatch[1]);
+      const pageKey = PAGE_PATH_TO_KEY[`/${langPageMatch[2]}`];
+      if (info && pageKey) {
+        return renderSitePage(SITE_ORIGIN, info.code, pageKey);
+      }
     }
 
     if (url.pathname === '/api/candles') {
@@ -679,7 +928,7 @@ export default {
       } catch {
         return new Response('Not found', { status: 404 });
       }
-      return handleSharePage(request, env, id, url.origin);
+      return handleSharePage(request, env, id, SITE_ORIGIN);
     }
 
     const notFound = () =>

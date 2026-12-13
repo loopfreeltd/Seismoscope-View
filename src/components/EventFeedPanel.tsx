@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Crosshair, Search, X } from 'lucide-react';
 import type { EarthquakeEvent } from '../types/seismic';
-import { formatCoords, formatRelativeTime, SEVERITY_PALETTE } from '../utils/seismicPhysics';
+import { formatCoords, SEVERITY_PALETTE } from '../utils/seismicPhysics';
+import { useI18n } from '../i18n';
+import { formatRelative } from '../i18n/format';
 
 export type MinMagFilter = 0 | 2.5 | 4.5 | 6.0;
 
@@ -39,6 +41,7 @@ export function EventFeedPanel({
 }: EventFeedPanelProps) {
   // Cap the initial render; "Show more" grows the list in pages so a 260-event
   // feed never mounts hundreds of rows at once on low-end hardware.
+  const { t, locale } = useI18n();
   const [visibleCount, setVisibleCount] = useState(120);
   const listRef = useRef<HTMLDivElement | null>(null);
 
@@ -53,17 +56,17 @@ export function EventFeedPanel({
 
   return (
     <aside
-      aria-label="Live seismic event feed"
+      aria-label={t('Live seismic event feed')}
       className="w-[324px] shrink-0 h-full cmd-panel-dark rounded-xl flex flex-col overflow-hidden"
     >
       {/* Header + Filter Controls */}
       <div className="px-4 pt-3.5 pb-3 border-b border-slate-400/12 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-[13px] font-semibold tracking-tight text-slate-100">
-            Live Event Feed
+            {t('Live Event Feed')}
           </h2>
           <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-            {events.length} events
+            {t('{count} events', { count: events.length })}
           </span>
         </div>
 
@@ -82,7 +85,7 @@ export function EventFeedPanel({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {f.label}
+                {t(f.label)}
               </button>
             );
           })}
@@ -95,15 +98,15 @@ export function EventFeedPanel({
             type="text"
             value={searchQuery}
             onChange={(e) => onChangeSearch(e.target.value)}
-            placeholder="Filter region..."
-            aria-label="Filter earthquakes by region"
+            placeholder={t('Filter region...')}
+            aria-label={t('Filter earthquakes by region')}
             className="w-full h-8 pl-8 pr-7 rounded-lg bg-[#050810] border border-slate-400/14 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/50 transition-colors"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onChangeSearch('')}
-              aria-label="Clear search"
+              aria-label={t('Clear search')}
               className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -125,7 +128,7 @@ export function EventFeedPanel({
           </div>
         ) : events.length === 0 ? (
           <div className="p-6 text-center text-xs text-slate-400">
-            No seismic events match this filter window.
+            {t('No seismic events match this filter window.')}
           </div>
         ) : (
           <>
@@ -165,7 +168,7 @@ export function EventFeedPanel({
                   <div className="mt-1 flex items-center gap-1.5 font-mono text-[10.5px] text-slate-400 tabular-nums">
                     <span>{ev.depthKm.toFixed(0)} km</span>
                     <span aria-hidden="true">·</span>
-                    <span>{formatRelativeTime(ev.time, nowMs)}</span>
+                    <span>{formatRelative(locale, ev.time, nowMs)}</span>
                   </div>
                 </div>
 
@@ -174,7 +177,7 @@ export function EventFeedPanel({
 
                 {/* Clean static severity status dot (non-pulsing, paired with numeric magnitude) */}
                 <span
-                  aria-label={`${palette.label} severity`}
+                  aria-label={t('{severity} severity', { severity: t(palette.label) })}
                   className="w-2 h-2 rounded-full shrink-0"
                   style={{
                     backgroundColor: palette.hex,
@@ -190,8 +193,10 @@ export function EventFeedPanel({
               onClick={() => setVisibleCount((count) => count + 120)}
               className="w-full py-3 text-[11px] font-medium text-cyan-300 hover:text-cyan-200 border-t border-slate-400/10 cursor-pointer"
             >
-              Show {Math.min(120, events.length - visibleCount)} more of{' '}
-              {events.length - visibleCount} remaining events
+              {t('Show {shown} more of {remaining} remaining events', {
+                shown: Math.min(120, events.length - visibleCount),
+                remaining: events.length - visibleCount,
+              })}
             </button>
           )}
           </>
@@ -208,9 +213,9 @@ export function EventFeedPanel({
             <div className="flex items-center gap-1.5 mb-1.5">
               <Crosshair className="w-3 h-3 text-cyan-300 shrink-0" aria-hidden="true" />
               <span className="text-[10px] font-medium tracking-[0.08em] text-cyan-300">
-                Current
+                {t('Current')}
               </span>
-              <span className="ml-auto font-mono text-[9.5px] text-slate-500">selected</span>
+              <span className="ml-auto font-mono text-[9.5px] text-slate-500">{t('selected')}</span>
             </div>
             <div className="flex items-center gap-2.5">
               <span
@@ -234,7 +239,7 @@ export function EventFeedPanel({
                   {selectedEvent.tsunami && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="text-slate-300 font-medium">Tsunami zone</span>
+                      <span className="text-slate-300 font-medium">{t('Tsunami zone')}</span>
                     </>
                   )}
                 </div>
