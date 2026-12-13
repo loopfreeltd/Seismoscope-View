@@ -12,7 +12,13 @@ const root = path.resolve(import.meta.dirname, '..');
 const keyPattern = /^ {2}'((?:[^'\\]|\\.)*)',$/gm;
 const entryPattern = /^ {2}'((?:[^'\\]|\\.)*)': (?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"),$/gm;
 const unescape = (value) => value.replace(/\\'/g, "'").replace(/\\"/g, '"').replace(/\\\\/g, '\\');
-const placeholders = (value) => new Set([...value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]));
+const placeholders = (value) => {
+  const counts = new Map();
+  for (const match of value.matchAll(/\{(\w+)\}/g)) {
+    counts.set(match[1], (counts.get(match[1]) ?? 0) + 1);
+  }
+  return counts;
+};
 
 const catalog = [...fs.readFileSync(path.join(root, 'src/i18n/keys.ts'), 'utf8').matchAll(keyPattern)]
   .map((m) => unescape(m[1]));
@@ -41,8 +47,12 @@ for (const file of localeFiles) {
     if (value === undefined) continue;
     const expectedSlots = placeholders(key);
     const actualSlots = placeholders(value);
-    const lost = [...expectedSlots].filter((slot) => !actualSlots.has(slot));
-    const added = [...actualSlots].filter((slot) => !expectedSlots.has(slot));
+    const lost = [...expectedSlots].filter(
+      ([slot, count]) => (actualSlots.get(slot) ?? 0) < count,
+    ).map(([slot]) => slot);
+    const added = [...actualSlots].filter(
+      ([slot, count]) => (expectedSlots.get(slot) ?? 0) < count,
+    ).map(([slot]) => slot);
     if (lost.length || added.length) {
       placeholderIssues.push(
         `${key} -> ${value} (missing: ${lost.join(', ') || 'none'}; extra: ${added.join(', ') || 'none'})`,

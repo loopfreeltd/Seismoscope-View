@@ -79,7 +79,7 @@ const messages: Record<string, string> = {
   'Retry': 'Réessayer',
   'S-WAVE': 'ONDE S',
   'S–P Travel Lag': 'Décalage S–P',
-  'SURFACE': 'SURFACE',
+  'SURFACE': 'ONDE DE SURFACE',
   'Saved PNG': 'PNG enregistré',
   'Share': 'Partager',
   'Share Prayer Tribute on X': 'Partager l\'hommage de prière sur X',

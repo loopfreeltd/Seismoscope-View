@@ -418,7 +418,7 @@ const BOOT_COPY: Record<
     loading: 'Seismoscope लोड हो रहा है…',
     failed: 'लोड विफल',
     timeout: 'स्क्रिप्ट शुरू नहीं हुआ (नेटवर्क या कैश)। कृपया ज़ोरपूर्वक पृष्ठ पुनः लोड करें।',
-    jsRequired: 'इंटरैक्टिव मानचित्र के लिए JavaScript आवश्यक है।',
+    jsRequired: 'इंटरैक्टिव मैप के लिए JavaScript आवश्यक है।',
   },
   id: {
     loading: 'Memuat Seismoscope…',
@@ -568,17 +568,28 @@ async function renderLocalizedShell(request: Request, env: WorkerEnv, localeCode
     </noscript>`,
     );
     if (boot) {
-      // The label is injected into innerHTML, so HTML-escape it; the timeout
-      // and fallback are inline-script literals, so JSON-escape them and
-      // neutralize `<` to keep a future translation from closing the script.
+      // The label sits inside a single-quoted inline-script string and is later
+      // assigned to innerHTML, so HTML-escape it first, then escape the
+      // characters that would terminate the JS literal.
+      const failed = escapeHtml(boot.failed)
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/\r?\n/g, '\\n');
+      // Replacement functions keep `$&`/`$1` inside translations literal.
       html = html
-        .replace(/<span>LOADING SEISMOSCOPE…<\/span>/, `<span>${escapeHtml(boot.loading)}</span>`)
-        .replace('LOAD FAILED: ', `${escapeHtml(boot.failed)}: `)
+        .replace(
+          /<span>LOADING SEISMOSCOPE…<\/span>/,
+          () => `<span>${escapeHtml(boot.loading)}</span>`,
+        )
+        .replace('LOAD FAILED: ', () => `${failed}: `)
         .replace(
           "'Script never started (network or cache). Try a hard refresh.'",
-          JSON.stringify(boot.timeout).replace(/</g, '\\u003c'),
+          () => JSON.stringify(boot.timeout).replace(/</g, '\\u003c'),
         )
-        .replace("'unhandled rejection'", JSON.stringify(boot.failed).replace(/</g, '\\u003c'));
+        .replace(
+          "'unhandled rejection'",
+          () => JSON.stringify(boot.failed).replace(/</g, '\\u003c'),
+        );
     }
   }
   // CJK/Devanagari shells render with their own Noto face, so the Latin display
@@ -918,11 +929,13 @@ const LANGUAGE_ROUTE_PATTERN = 'zh-cn|zh-tw|vi|ja|ko|es|it|fr|de|hi|id';
  */
 function normalizeRoutePath(pathname: string): string | null {
   const lower = pathname.toLowerCase();
-  const home = lower.match(new RegExp(`^/(${LANGUAGE_ROUTE_PATTERN})/?$`));
+  const home = lower.match(new RegExp(`^/(${LANGUAGE_ROUTE_PATTERN})/+$`));
   if (home) return `/${home[1]}/`;
-  const page = lower.match(new RegExp(`^/(${LANGUAGE_ROUTE_PATTERN})/(about|data-sources|how-to-read)/?$`));
+  const page = lower.match(
+    new RegExp(`^/(${LANGUAGE_ROUTE_PATTERN})/(about|data-sources|how-to-read)/+$`),
+  );
   if (page) return `/${page[1]}/${page[2]}`;
-  const englishPage = lower.match(/^\/(about|data-sources|how-to-read)\/?$/);
+  const englishPage = lower.match(/^\/(about|data-sources|how-to-read)\/+$/);
   if (englishPage) return `/${englishPage[1]}`;
   return null;
 }
@@ -1103,9 +1116,8 @@ export default {
       const assetResponse = await env.ASSETS.fetch(request);
       const contentType = assetResponse.headers.get('content-type') ?? '';
       if (contentType.includes('text/html')) {
-        if (url.pathname === '/') {
-          return assetResponse;
-        }
+        // `/` is handled before this branch; any other HTML asset request is
+        // a miss, never a soft SPA fallback.
         return notFound();
       }
       return assetResponse;

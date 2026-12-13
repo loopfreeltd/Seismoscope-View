@@ -64,6 +64,12 @@ export default function App() {
   // owns a WebGL context + full texture set; mounting both can crash mobile).
   const isDesktop = useMediaQuery('(min-width: 768px)');
 
+  // Keep <html lang> aligned with what is actually rendered: mobile is
+  // English-only even when the page booted in another language.
+  useEffect(() => {
+    document.documentElement.lang = isDesktop ? info.htmlLang : 'en';
+  }, [isDesktop, info.htmlLang]);
+
   const [events, setEvents] = useState<EarthquakeEvent[]>([]);
   const [todayEvents, setTodayEvents] = useState<EarthquakeEvent[]>([]);
   const [source, setSource] = useState<'usgs-live' | 'snapshot-fallback'>('usgs-live');
@@ -880,11 +886,13 @@ export default function App() {
       {/* Prayer Tribute Share Modal (Desktop + Mobile) */}
       {isShareModalOpen && todayMajorPrayerEvent && (
         <Suspense fallback={null}>
-          <PrayerShareModal
-            event={todayMajorPrayerEvent}
-            globalTotal={candleStatus.globalTotal}
-            onClose={() => setIsShareModalOpen(false)}
-          />
+          <I18nProvider locale={isDesktop ? locale : 'en'}>
+            <PrayerShareModal
+              event={todayMajorPrayerEvent}
+              globalTotal={candleStatus.globalTotal}
+              onClose={() => setIsShareModalOpen(false)}
+            />
+          </I18nProvider>
         </Suspense>
       )}
     </main>

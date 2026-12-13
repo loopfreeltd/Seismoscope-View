@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { I18nProvider, loadMessages, translate } from './i18n';
+import { SITE_META } from './i18n/meta';
 import { getLocaleInfo } from './i18n/locales';
 import {
   clearAutoLocaleFallback,
@@ -59,6 +60,23 @@ class ErrorBoundary extends Component<
 
 const rootEl = document.getElementById('root')!;
 
+/** Align the server-rendered head with the English UI shown after a fallback. */
+function applyEnglishShellMeta(): void {
+  const meta = SITE_META.en;
+  const origin = window.location.origin;
+  document.title = meta.title;
+  const setContent = (selector: string, value: string) =>
+    document.querySelector(selector)?.setAttribute('content', value);
+  setContent('meta[name="description"]', meta.description);
+  setContent('meta[property="og:title"]', meta.title);
+  setContent('meta[property="og:description"]', meta.description);
+  setContent('meta[property="og:url"]', `${origin}/`);
+  setContent('meta[property="og:locale"]', meta.ogLocale);
+  setContent('meta[name="twitter:title"]', meta.title);
+  setContent('meta[name="twitter:description"]', meta.description);
+  document.querySelector('link[rel="canonical"]')?.setAttribute('href', `${origin}/`);
+}
+
 async function bootstrap() {
   // Mobile is English-only for now. Move language URLs back to the root so the
   // URL, server-rendered metadata and client UI never disagree.
@@ -84,12 +102,18 @@ async function bootstrap() {
       forgetManualLocaleIf(locale);
       markAutoLocaleFallback();
       if (window.location.pathname !== '/') {
-        window.history.replaceState(
-          null,
-          '',
-          '/' + window.location.search + window.location.hash,
-        );
+        try {
+          window.history.replaceState(
+            null,
+            '',
+            '/' + window.location.search + window.location.hash,
+          );
+        } catch {
+          // Opaque/sandboxed origins can reject replaceState; the UI is still
+          // rendered in English below and nothing reloads.
+        }
       }
+      applyEnglishShellMeta();
       locale = 'en';
     }
   }
